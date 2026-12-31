@@ -7,6 +7,9 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -14,7 +17,7 @@
     body { font-family: 'Inter', 'Noto Sans Khmer', sans-serif; background: #f1f5f9; color: #0f172a; }
     .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 2px 10px -4px rgba(15,23,42,.08); }
     .tab-on { background: #1d4ed8; color: #fff; }
-    .a4-sheet { width: 210mm; min-height: 297mm; background: #fff; box-shadow: 0 12px 30px -10px rgba(15,23,42,.22); transform-origin: top center; overflow: hidden; }
+    .a4-sheet { width: 210mm; min-width: 210mm; height: 297mm; min-height: 297mm; max-height: 297mm; box-sizing: border-box; flex-shrink: 0; background: #fff; box-shadow: 0 12px 30px -10px rgba(15,23,42,.25); transform-origin: top left; overflow: hidden; }
     @media print {
       body * { visibility: hidden !important; }
       #cvPreviewSheet, #cvPreviewSheet * { visibility: visible !important; }
@@ -64,13 +67,16 @@
     <!-- ================= VIEW 1: WEB CV BUILDER ================= -->
     <section id="view-builder" class="space-y-5">
       <!-- Template Gallery Bar -->
-      <div class="card p-4">
+      <div class="card px-3.5 py-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
             <i data-lucide="sparkles" class="w-4 h-4 text-blue-600"></i>
             <span data-t="pickTemplate">Choose CV Template</span>
           </h2>
           <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btnChangeTemplate" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="repeat" class="w-3.5 h-3.5"></i><span>Change Template</span>
+            </button>
             <button type="button" id="btnLoadSample" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition" data-t="loadSample">Load Sample CV</button>
             <button type="button" id="btnQuickDownloadPptx" class="hidden px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
               <i data-lucide="file-down" class="w-3.5 h-3.5"></i><span>Download .pptx</span>
@@ -80,7 +86,7 @@
             </button>
           </div>
         </div>
-        <div id="templateGallery" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+        <div id="templateGallery" class="flex flex-wrap gap-1.5"></div>
       </div>
 
       <!-- Builder Split Layout -->
@@ -123,17 +129,48 @@
         <!-- Right: Live A4 Preview -->
         <div class="xl:col-span-7 card p-4 flex flex-col items-center gap-3 overflow-hidden">
           <div class="w-full flex items-center justify-between text-xs text-slate-500">
-            <span class="font-semibold text-slate-700 flex items-center gap-1.5">
-              <i data-lucide="eye" class="w-3.5 h-3.5 text-blue-600"></i><span data-t="livePreview">Live A4 Preview</span>
-            </span>
-            <div class="flex items-center gap-2">
-              <label for="zoomRange" class="text-[11px]" data-t="zoom">Zoom</label>
-              <input id="zoomRange" type="range" min="40" max="100" value="68" class="w-24 accent-blue-600" />
-              <span id="zoomLabel" class="text-[11px] font-mono w-8">68%</span>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-semibold text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="eye" class="w-3.5 h-3.5 text-blue-600"></i><span data-t="livePreview">Live A4 Preview</span>
+              </span>
+              <div class="flex items-center bg-slate-100 p-0.5 rounded-lg text-[11px] font-semibold">
+                <button type="button" id="btnModeLive" class="px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-sm transition">Live</button>
+                <button type="button" id="btnModePdf" class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-900 transition">PDF</button>
+              </div>
+              <button type="button" id="btnRefreshPdf" class="hidden px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold transition">↻ Refresh PDF</button>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" id="btnPreviewDlPdf" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center gap-1 transition">
+                <i data-lucide="file-text" class="w-3 h-3"></i><span>PDF</span>
+              </button>
+              <button type="button" id="btnPreviewDlPptx" class="px-2.5 py-1 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-semibold flex items-center gap-1 transition">
+                <i data-lucide="presentation" class="w-3 h-3"></i><span>PPTX</span>
+              </button>
+              <div class="flex items-center gap-1.5 pl-1 border-l border-slate-200">
+                <span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-600" title="Exact A4 page ratio (210 × 297 mm)">A4</span>
+                <button type="button" id="btnFitA4" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-700 transition" title="Fit full A4 page">Fit</button>
+                <input id="zoomRange" type="range" min="35" max="100" value="62" class="w-16 accent-blue-600" />
+                <span id="zoomLabel" class="text-[11px] font-mono w-8">62%</span>
+              </div>
             </div>
           </div>
-          <div id="previewViewport" class="w-full overflow-auto bg-slate-200/70 rounded-xl p-4 flex justify-center min-h-[540px]">
-            <div id="cvPreviewSheet" class="a4-sheet"></div>
+          <div id="previewViewport" class="w-full overflow-auto bg-slate-200/80 rounded-xl p-4 flex justify-center items-start">
+            <div id="a4ScaleFrame" style="position:relative;flex-shrink:0;width:492px;height:696px;">
+              <div id="cvPreviewSheet" class="a4-sheet"></div>
+            </div>
+          </div>
+          <div id="pdfViewport" class="hidden w-full bg-slate-700 rounded-xl p-4 flex flex-col items-center gap-3 min-h-[600px]">
+            <div class="w-full flex items-center justify-between text-xs text-slate-200 bg-slate-800/90 px-3 py-2 rounded-lg">
+              <span class="font-semibold flex items-center gap-1.5">
+                <span>PDF Document • A4 (Page 1 of 1)</span>
+              </span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="btnPdfViewerDownload" class="px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white font-semibold transition">Download .pdf</button>
+                <button type="button" id="btnPdfViewerPptx" class="px-2.5 py-1 rounded-md bg-orange-600 hover:bg-orange-500 text-white font-semibold transition">Download .pptx</button>
+              </div>
+            </div>
+            <div id="pdfStatusMsg" class="text-xs text-slate-200 font-medium py-8">Rendering PDF page preview...</div>
+            <img id="pdfPreviewImg" alt="Rendered PDF A4 Preview" class="hidden bg-white rounded shadow-2xl border border-slate-500" style="width:100%;max-width:560px;aspect-ratio:210/297;object-fit:contain;object-position:top center;" />
           </div>
         </div>
       </div>
@@ -298,7 +335,7 @@
 
     const state = {
       lang: 'en',
-      templateId: 'ocean',
+      templateId: 'code1',
       photoUrl: '',
       data: { ...SAMPLE_DATA },
       pptxZip: null,
@@ -307,7 +344,10 @@
       rules: [],
       repoTemplates: [],
       activeRepoThumb: '',
-      localTemplates: []
+      localTemplates: [],
+      activeSlideIdx: 0,
+      previewMode: 'live',
+      pdfBlobUrl: ''
     };
 
     const $ = (id) => document.getElementById(id);
@@ -349,46 +389,111 @@
       });
     });
 
+    const BUILTIN_CODES = [
+      {
+        id: 'code1', code: 'Code 1', accent: '#2465AB',
+        mini: `<div class="w-11 h-15 rounded border border-slate-200 bg-white overflow-hidden relative flex p-0.5 gap-0.5" style="height:58px;"><div class="w-4 mt-1.5 rounded-t-full bg-[#2465AB] shrink-0"></div><div class="flex-1 pt-3 space-y-1"><div class="h-1.5 w-full rounded-sm bg-[#2465AB]"></div><div class="h-0.5 w-full bg-slate-300"></div><div class="h-0.5 w-4/5 bg-slate-200"></div><div class="h-0.5 w-3/4 bg-slate-300"></div></div></div>`
+      },
+      {
+        id: 'code2', code: 'Code 2', accent: '#0C3A76',
+        mini: `<div class="w-11 rounded border border-slate-200 bg-[#F0F0F0] overflow-hidden flex" style="height:58px;"><div class="w-4 bg-[#0C3A76] flex flex-col items-center pt-1.5 shrink-0"><div class="w-2.5 h-2.5 rounded-full bg-white/90"></div></div><div class="flex-1 p-1 space-y-1"><div class="h-1.5 w-full rounded-sm bg-[#0C3A76]"></div><div class="h-0.5 w-full bg-slate-400/60"></div><div class="h-0.5 w-4/5 bg-slate-400/40"></div></div></div>`
+      },
+      {
+        id: 'code3', code: 'Code 3', accent: '#5E787D',
+        mini: `<div class="w-11 rounded border border-slate-200 bg-white overflow-hidden relative flex" style="height:58px;"><div class="w-4 ml-0.5 bg-[#D9D9D9] shrink-0"></div><div class="flex-1 pt-2"><div class="h-1 mx-0.5 rounded-sm bg-[#5E787D]"></div><div class="h-1.5 w-full mt-0.5 bg-[#5E787D]"></div><div class="h-0.5 mx-0.5 mt-1 bg-slate-300"></div><div class="h-0.5 mx-0.5 mt-0.5 bg-slate-200"></div></div><div class="w-3 h-3 rounded-full bg-slate-400 border border-white absolute left-1 top-1"></div></div>`
+      },
+      {
+        id: 'code4', code: 'Code 4', accent: '#3E495B',
+        mini: `<div class="w-11 rounded border border-slate-200 bg-[#F6F6F6] overflow-hidden flex" style="height:58px;"><div class="w-4 bg-[#3E495B] flex flex-col items-center pt-1.5 shrink-0"><div class="w-2.5 h-2.5 rounded-full bg-blue-300/80"></div></div><div class="flex-1 p-1 space-y-1"><div class="h-1.5 w-4/5 rounded-sm bg-[#3E495B]"></div><div class="h-0.5 w-1/2 bg-[#3E495B]"></div><div class="h-0.5 w-full bg-slate-300"></div></div></div>`
+      },
+      {
+        id: 'code5', code: 'Code 5', accent: '#61769B',
+        mini: `<div class="w-11 rounded border border-slate-200 bg-white overflow-hidden flex" style="height:58px;"><div class="w-3.5 bg-white flex flex-col items-center pt-1.5 shrink-0"><div class="w-2.5 h-2.5 rounded-full bg-slate-300"></div></div><div class="flex-1 flex flex-col"><div class="h-4 bg-[#61769B] flex items-center px-0.5"><div class="h-1 w-4/5 rounded-sm bg-white/90"></div></div><div class="flex-1 bg-[#DEE4EF] p-0.5 space-y-1"><div class="h-0.5 w-full bg-[#1D1E20]/40"></div><div class="h-0.5 w-3/4 bg-[#1D1E20]/30"></div></div></div></div>`
+      },
+      {
+        id: 'code6', code: 'Code 6', accent: '#716F6C',
+        mini: `<div class="w-11 rounded border border-slate-200 bg-white overflow-hidden relative" style="height:58px;"><div class="h-3.5 bg-[#716F6C] flex justify-end items-center px-0.5"><div class="h-1 w-1/2 rounded-sm bg-white/90"></div></div><div class="absolute left-0.5 top-0.5 bottom-0 w-3.5 rounded-t-full bg-[#D9D9D9] flex flex-col items-center pt-0.5"><div class="w-2.5 h-2.5 rounded-full bg-slate-500"></div></div><div class="pl-5 pt-1 pr-0.5 space-y-1"><div class="h-0.5 w-full bg-slate-400"></div><div class="h-0.5 w-3/4 bg-slate-300"></div></div></div>`
+      },
+      {
+        id: 'code7', code: 'Code 7', accent: '#4DA2C3',
+        mini: `<div class="w-11 rounded border border-slate-200 bg-white overflow-hidden flex relative" style="height:58px;"><div class="w-4 bg-[#23272A] flex flex-col items-center relative shrink-0"><div class="w-full h-3 bg-[#4DA2C3] rounded-b-full"></div><div class="w-2.5 h-2.5 rounded-full bg-white/90 border border-[#4DA2C3] -mt-2"></div><div class="w-2.5 h-0.5 bg-white/80 mt-1"></div><div class="w-full h-1 bg-[#4DA2C3] absolute bottom-0"></div></div><div class="flex-1 p-1 space-y-1"><div class="h-1 w-3/4 bg-[#4DA2C3]"></div><div class="h-0.5 w-full bg-slate-300"></div><div class="h-0.5 w-4/5 bg-slate-200"></div><div class="h-1 w-2/3 bg-[#4DA2C3] mt-1"></div><div class="h-0.5 w-full bg-slate-300"></div></div></div>`
+      },
+      {
+        id: 'code8', code: 'Code 8', accent: '#3C406E',
+        mini: `<div class="w-11 rounded bg-white overflow-hidden p-0.5" style="height:58px;border:2.5px solid #3C406E;"><div class="flex flex-col items-center pt-0.5"><div class="w-3 h-3 rounded-full bg-[#3C406E]/30 border border-[#2D0D3F]"></div><div class="h-1 w-7 rounded-sm bg-[#2D0D3F] mt-0.5"></div></div><div class="grid grid-cols-2 gap-0.5 mt-1.5 px-0.5"><div class="space-y-0.5"><div class="h-0.5 bg-[#2D0D3F]/80"></div><div class="h-0.5 bg-slate-300"></div><div class="h-0.5 bg-slate-200"></div></div><div class="space-y-0.5"><div class="h-0.5 bg-[#3C406E]/80"></div><div class="h-0.5 bg-slate-300"></div><div class="h-0.5 bg-slate-200"></div></div></div></div>`
+      },
+      {
+        id: 'code9', code: 'Code 9', accent: '#163853',
+        mini: `<div class="w-11 rounded border border-slate-200 bg-white overflow-hidden flex flex-col" style="height:58px;"><div class="h-4 bg-[#163853] flex items-center gap-0.5 px-0.5 relative"><div class="w-3 h-3 rounded-full bg-white/90 border border-white shrink-0"></div><div class="flex-1 space-y-0.5"><div class="h-1 w-full bg-white/90 rounded-sm"></div><div class="h-0.5 w-2/3 bg-white/60"></div></div></div><div class="flex-1 grid grid-cols-2 gap-0.5 p-1"><div class="space-y-0.5"><div class="h-0.5 bg-[#163853]"></div><div class="h-0.5 bg-slate-300"></div><div class="h-0.5 bg-slate-200"></div></div><div class="space-y-0.5 border-l border-slate-200 pl-0.5"><div class="h-0.5 bg-[#163853]"></div><div class="h-0.5 bg-slate-300"></div><div class="h-0.5 bg-slate-200"></div></div></div></div>`
+      },
+      {
+        id: 'code10', code: 'Code 10', accent: '#111111',
+        mini: `<div class="w-11 rounded border border-slate-300 bg-[#FAFAFA] overflow-hidden p-1 flex flex-col gap-1" style="height:58px;"><div class="flex items-center gap-1"><div class="w-3.5 h-3.5 rounded-full bg-slate-400 shrink-0"></div><div class="flex-1 space-y-0.5"><div class="h-1 w-full bg-black"></div><div class="h-1 w-4/5 rounded-full border border-black"></div></div></div><div class="grid grid-cols-2 gap-0.5 flex-1"><div class="space-y-0.5"><div class="h-0.5 bg-black"></div><div class="h-2.5 rounded border border-black/40"></div></div><div class="space-y-0.5"><div class="h-0.5 bg-black"></div><div class="h-0.5 bg-slate-400"></div><div class="h-0.5 bg-slate-300"></div></div></div></div>`
+      },
+      {
+        id: 'code11', code: 'Code 11', accent: '#27384C',
+        mini: `<div class="w-11 rounded border border-slate-200 bg-[#D5DCDF] overflow-hidden flex p-0.5 gap-0.5" style="height:58px;"><div class="w-3.5 flex flex-col gap-0.5 pt-0.5 shrink-0"><div class="w-full h-3.5 rounded-sm bg-slate-500"></div><div class="h-1 w-full bg-black"></div><div class="h-0.5 w-3/4 bg-slate-500"></div></div><div class="flex-1 bg-white rounded-sm p-0.5 space-y-0.5"><div class="h-1 w-2/3 bg-[#262626]"></div><div class="h-0.5 w-full bg-slate-300"></div><div class="flex gap-0.5 pt-0.5"><div class="h-1 w-2 rounded-full bg-[#27384C]"></div><div class="h-1 w-2 rounded-full bg-[#27384C]"></div></div></div></div>`
+      },
+      {
+        id: 'code12', code: 'Code 12', accent: '#1D5C63',
+        mini: `<div class="w-11 rounded border border-slate-200 bg-[#F5F4F4] overflow-hidden relative" style="height:58px;"><div class="h-3.5 bg-[#1A3C40] flex justify-end items-center px-0.5"><div class="h-1 w-1/2 rounded-sm bg-white/90"></div></div><div class="absolute left-0 top-0 bottom-0 w-4 bg-[#1D5C63] flex flex-col items-center pt-1"><div class="w-3 h-3 rounded-full bg-white/90 border border-white"></div><div class="w-2.5 h-0.5 bg-white/70 mt-1.5"></div></div><div class="pl-5 pt-1 pr-0.5 space-y-1"><div class="h-0.5 w-full bg-[#1D5C63]"></div><div class="h-0.5 w-3/4 bg-slate-400"></div><div class="h-0.5 w-full bg-slate-300"></div></div></div>`
+      },
+      {
+        id: 'code13', code: 'Code 13', accent: '#323B4C',
+        mini: `<div class="w-11 rounded border border-slate-200 bg-white overflow-hidden flex" style="height:58px;"><div class="w-4 bg-[#323B4C] flex flex-col items-center pt-1.5 shrink-0"><div class="w-3 h-3 rounded-full bg-slate-300 border border-[#3E4D69]"></div><div class="w-2.5 h-0.5 bg-white/70 mt-1.5"></div><div class="w-2 h-0.5 bg-white/50 mt-0.5"></div></div><div class="flex-1 p-1 space-y-1"><div class="h-1.5 w-4/5 rounded-sm bg-[#3D3D3D]"></div><div class="h-0.5 w-full bg-slate-300"></div><div class="h-0.5 w-3/4 bg-slate-200"></div><div class="grid grid-cols-2 gap-0.5 pt-0.5"><div class="h-0.5 bg-slate-300"></div><div class="h-0.5 bg-slate-300"></div></div></div></div>`
+      },
+      {
+        id: 'code15', code: 'Code 15', accent: '#323B4C',
+        mini: `<div class="w-11 rounded border border-slate-200 bg-[#FDFDFD] overflow-hidden relative" style="height:58px;"><div class="h-3.5 bg-[#323B4C] flex justify-end items-center px-0.5"><div class="h-1 w-1/2 rounded-sm bg-white/90"></div></div><div class="absolute left-0 top-1.5 bottom-0 w-4 bg-[#E4E4E4] flex flex-col items-center pt-0.5"><div class="w-3 h-3 rounded-full bg-slate-500 border border-white"></div><div class="w-2.5 h-0.5 bg-[#323B4C]/70 mt-1.5"></div></div><div class="pl-5 pt-1 pr-0.5 space-y-1"><div class="h-0.5 w-full bg-[#163853]"></div><div class="h-0.5 w-3/4 bg-slate-300"></div><div class="h-0.5 w-full bg-slate-200"></div></div></div>`
+      }
+    ];
+
     function renderGallery() {
       const g = $('templateGallery');
       g.innerHTML = '';
 
-      if (state.repoTemplates.length === 0 && state.localTemplates.length === 0) {
-        g.innerHTML = `
-          <div class="col-span-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 border border-dashed border-slate-300 rounded-xl p-4 text-xs text-slate-600">
-            <div>
-              <div class="font-bold text-slate-800 mb-0.5">No custom templates uploaded yet</div>
-              <div>Upload your <strong>.pptx</strong> templates (and optional same-name <strong>.png/.jpg</strong> thumbnails) into the <code class="bg-white px-1 rounded border">templates/</code> folder on GitHub to show them here automatically.</div>
-            </div>
-            <button type="button" id="btnGalleryUploadLocal" class="shrink-0 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold transition">Upload Local .pptx</button>
-          </div>`;
-        const btn = $('btnGalleryUploadLocal');
-        if (btn) {
-          btn.addEventListener('click', () => {
-            document.querySelectorAll('.nav-tab').forEach((b) => {
-              const on = b.getAttribute('data-tab') === 'pptx';
-              b.classList.toggle('tab-on', on);
-              b.classList.toggle('text-slate-600', !on);
-            });
-            ['builder', 'pptx', 'tags'].forEach((v) => $('view-' + v).classList.toggle('hidden', v !== 'pptx'));
-            $('pptxFileInput').click();
-          });
-        }
-        return;
-      }
+      BUILTIN_CODES.forEach((tc) => {
+        const active = state.templateId === tc.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `flex flex-col items-center gap-1 p-1.5 rounded-lg border-2 transition shrink-0 ${active ? 'bg-blue-50/70 shadow-sm' : 'border-slate-200 hover:border-slate-400 bg-white'}`;
+        if (active) btn.style.borderColor = tc.accent;
+        btn.innerHTML = `${tc.mini}<span class="text-[10px] font-bold text-slate-800 leading-none">${esc(tc.code)}</span>`;
+        btn.addEventListener('click', () => {
+          state.templateId = tc.id;
+          state.activeRepoThumb = '';
+          $('btnQuickDownloadPptx').classList.add('hidden');
+          renderGallery();
+          renderPreview();
+        });
+        g.appendChild(btn);
+      });
 
       state.localTemplates.forEach((lt) => {
         const id = 'local:' + lt.name;
         const active = state.templateId === id;
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = `text-left p-2.5 rounded-xl border-2 transition ${active ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 hover:border-blue-400 bg-white'}`;
+        b.className = `relative flex items-center gap-1.5 pl-2 pr-6 py-1 rounded-lg border transition shrink-0 ${active ? 'border-blue-600 bg-blue-50/70' : 'border-slate-200 hover:border-blue-400 bg-white'}`;
         const label = lt.base.replace(/_/g, ' ');
         b.innerHTML = `
-          <div class="h-14 rounded-lg mb-2 flex items-center justify-between px-3 bg-gradient-to-r from-indigo-600 to-blue-600 text-white text-[11px] font-bold"><span class="truncate">${esc(label)}</span><span class="shrink-0 text-[10px] opacity-85">PPTX</span></div>
-          <div class="text-xs font-bold text-slate-800 truncate">${esc(label)}</div>
-          <div class="text-[10px] text-blue-600 font-semibold">Uploaded Template (Live Preview)</div>`;
-        b.addEventListener('click', async () => {
+          <span class="w-4 h-5 rounded-sm bg-indigo-600 shrink-0 block"></span>
+          <span class="text-[11px] font-semibold text-slate-800 whitespace-nowrap">${esc(label)}</span>
+          <span data-rm-local="${esc(lt.name)}" title="Remove template" class="absolute right-1 top-1/2 -translate-y-1/2 z-10 w-4 h-4 rounded-full hover:bg-red-500 hover:text-white text-slate-400 flex items-center justify-center text-[9px] font-bold transition">✕</span>`;
+        b.addEventListener('click', async (ev) => {
+          if (ev.target && ev.target.getAttribute('data-rm-local')) {
+            ev.stopPropagation();
+            const rmName = ev.target.getAttribute('data-rm-local');
+            state.localTemplates = state.localTemplates.filter((item) => item.name !== rmName);
+            if (state.templateId === 'local:' + rmName) {
+              state.templateId = 'code1';
+              $('btnQuickDownloadPptx').classList.add('hidden');
+            }
+            renderGallery();
+            renderPreview();
+            toast('Template removed.');
+            return;
+          }
           await loadPptxBuffer(lt.buffer, lt.name);
           state.templateId = id;
           state.activeRepoThumb = '';
@@ -404,14 +509,14 @@
         const active = state.templateId === id;
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = `text-left p-2.5 rounded-xl border-2 transition ${active ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 hover:border-blue-400 bg-white'}`;
+        b.className = `text-left p-2 rounded-xl border-2 transition ${active ? 'border-emerald-600 bg-emerald-50/60' : 'border-slate-200 hover:border-emerald-400 bg-white'}`;
         const label = rt.base.replace(/_/g, ' ');
         b.innerHTML = `
           ${rt.thumb
-            ? `<img src="${esc(rt.thumb)}" alt="${esc(label)}" class="w-full h-24 object-cover rounded-lg mb-2 bg-slate-100" />`
-            : `<div class="h-14 rounded-lg mb-2 flex items-center justify-between px-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-[11px] font-bold"><span class="truncate">${esc(label)}</span><span class="shrink-0 text-[10px] opacity-85">PPTX</span></div>`}
+            ? `<img src="${esc(rt.thumb)}" alt="${esc(label)}" class="w-full h-14 object-cover rounded-lg mb-2 bg-slate-100" />`
+            : `<div class="h-14 rounded-lg mb-2 flex items-center justify-between px-3 bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[11px] font-bold"><span class="truncate">${esc(label)}</span><span class="shrink-0 text-[10px] opacity-85">PPTX</span></div>`}
           <div class="text-xs font-bold text-slate-800 truncate">${esc(label)}</div>
-          <div class="text-[10px] text-slate-500">Click to preview &amp; auto-fill</div>`;
+          <div class="text-[10px] text-emerald-700 font-semibold">GitHub Template</div>`;
         b.addEventListener('click', async () => {
           try {
             toast(`Loading ${label}...`);
@@ -463,6 +568,911 @@
         renderPptxLivePreview(sheet);
         return;
       }
+      if (state.templateId === 'code1') {
+        const skillItems = String(d.skills || '')
+          .split(/[,\n]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 6);
+        const skillBarsHtml = skillItems.length > 0
+          ? skillItems.map((sk, idx) => {
+              const pct = [78, 88, 82, 90, 74, 85][idx % 6];
+              return `<div style="display:flex;align-items:center;gap:10px;">
+                <div style="width:48%;font-size:12px;color:#373741;line-height:1.25;">${esc(sk)}</div>
+                <div style="width:52%;height:8px;background:#EFEFEF;">
+                  <div style="width:${pct}%;height:100%;background:#2465AB;"></div>
+                </div>
+              </div>`;
+            }).join('')
+          : `<div style="font-size:12px;color:#373741;">${nl(d.skills)}</div>`;
+
+        const avatarHtml = state.photoUrl
+          ? `<img src="${state.photoUrl}" alt="Photo" style="width:188px;height:188px;border-radius:9999px;object-fit:cover;display:block;background:#e5e7eb;" />`
+          : `<div style="width:188px;height:188px;border-radius:9999px;background:#e5e7eb;color:#2465AB;display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:800;">${esc((d.full_name || 'CV').slice(0,2).toUpperCase())}</div>`;
+
+        const fullNameUpper = esc((d.full_name || 'FULL NAME').toUpperCase());
+        const expHtml = [d.experience1, d.experience2].filter(Boolean).map((item) => {
+          const parts = String(item).split('\n');
+          const first = esc(parts[0] || '');
+          const rest = parts.slice(1).map(esc).join('<br/>');
+          return `<div style="margin-bottom:16px;">
+            <div style="font-size:13px;font-weight:700;color:#373741;margin-bottom:4px;line-height:1.3;">${first}</div>
+            ${rest ? `<div style="font-size:12px;color:#373741;line-height:1.48;">${rest}</div>` : ''}
+          </div>`;
+        }).join('');
+
+        const iconCircle = (svgPath) => `<span style="width:22px;height:22px;border-radius:9999px;background:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2465AB" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${svgPath}</svg>
+        </span>`;
+
+        const personalExtra = [d.dob ? `DOB: ${d.dob}` : '', d.pob ? `POB: ${d.pob}` : '', d.gender || '', d.marital_status || '', d.nationality || ''].filter(Boolean).join(' • ');
+
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;background:#FFFFFF;display:flex;box-sizing:border-box;padding:12mm 11mm 12mm 9mm;gap:10mm;font-family:'Inter','Noto Sans Khmer',sans-serif;color:#373741;">
+            <!-- Left Arch Blue Sidebar (#2465AB) -->
+            <aside style="width:44%;background:#2465AB;color:#FFFFFF;border-top-left-radius:9999px;border-top-right-radius:9999px;padding:14px 20px 26px 20px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px;">
+              <div style="display:flex;justify-content:center;padding-top:10px;">
+                ${avatarHtml}
+              </div>
+
+              <section>
+                <div style="font-size:16px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;padding-bottom:8px;border-bottom:1.5px solid #FFFFFF;margin-bottom:12px;">ABOUT ME</div>
+                <div style="font-size:11.8px;line-height:1.55;text-align:justify;color:#FFFFFF;">${nl(d.objective)}</div>
+              </section>
+
+              <section>
+                <div style="font-size:16px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;padding-bottom:8px;border-bottom:1.5px solid #FFFFFF;margin-bottom:12px;">EDUCATION</div>
+                <div style="font-size:12px;line-height:1.55;color:#FFFFFF;">${nl(d.education)}</div>
+              </section>
+
+              <section>
+                <div style="font-size:16px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;padding-bottom:8px;border-bottom:1.5px solid #FFFFFF;margin-bottom:12px;">CONTACT</div>
+                <div style="display:flex;flex-direction:column;gap:10px;font-size:11.5px;line-height:1.35;">
+                  ${d.phone ? `<div style="display:flex;align-items:center;gap:10px;">${iconCircle('<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.63 2.63a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.45-1.2a2 2 0 0 1 2.11-.45c.85.3 1.73.51 2.63.63A2 2 0 0 1 22 16.92z"/>')}<span>${esc(d.phone)}</span></div>` : ''}
+                  ${d.email ? `<div style="display:flex;align-items:center;gap:10px;">${iconCircle('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>')}<span style="word-break:break-all;">${esc(d.email)}</span></div>` : ''}
+                  ${d.address ? `<div style="display:flex;align-items:center;gap:10px;">${iconCircle('<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>')}<span>${esc(d.address)}</span></div>` : ''}
+                  ${personalExtra ? `<div style="font-size:10.5px;opacity:0.9;margin-top:4px;line-height:1.45;">${esc(personalExtra)}</div>` : ''}
+                </div>
+              </section>
+
+              ${d.languages ? `<section>
+                <div style="font-size:15px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;padding-bottom:6px;border-bottom:1.5px solid #FFFFFF;margin-bottom:8px;">LANGUAGES</div>
+                <div style="font-size:11.5px;line-height:1.5;">${nl(d.languages)}</div>
+              </section>` : ''}
+
+              ${d.hobbies ? `<section>
+                <div style="font-size:15px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;padding-bottom:6px;border-bottom:1.5px solid #FFFFFF;margin-bottom:8px;">HOBBIES</div>
+                <div style="font-size:11.5px;line-height:1.5;">${nl(d.hobbies)}</div>
+              </section>` : ''}
+            </aside>
+
+            <!-- Right Content Column -->
+            <div style="flex:1;padding-top:38mm;display:flex;flex-direction:column;gap:22px;min-width:0;">
+              <div>
+                <h1 style="font-size:42px;font-weight:800;color:#2465AB;line-height:1.03;letter-spacing:0.01em;margin:0;word-break:break-word;">${fullNameUpper}</h1>
+                ${d.position ? `<div style="font-size:14px;font-weight:600;color:#373741;margin-top:8px;">${esc(d.position)}</div>` : ''}
+              </div>
+
+              <section>
+                <div style="font-size:16px;font-weight:800;color:#2465AB;letter-spacing:0.04em;text-transform:uppercase;padding-bottom:8px;border-bottom:1.5px solid #000000;margin-bottom:14px;">WORK EXPERIENCE</div>
+                ${expHtml}
+              </section>
+
+              <section>
+                <div style="font-size:16px;font-weight:800;color:#2465AB;letter-spacing:0.04em;text-transform:uppercase;padding-bottom:8px;border-bottom:1.5px solid #000000;margin-bottom:14px;">SKILLS</div>
+                <div style="display:flex;flex-direction:column;gap:11px;">
+                  ${skillBarsHtml}
+                </div>
+              </section>
+
+              ${d.volunteer ? `<section>
+                <div style="font-size:15px;font-weight:800;color:#2465AB;letter-spacing:0.04em;text-transform:uppercase;padding-bottom:6px;border-bottom:1.5px solid #000000;margin-bottom:10px;">VOLUNTEER WORK</div>
+                <div style="font-size:12px;line-height:1.5;color:#373741;">${nl(d.volunteer)}</div>
+              </section>` : ''}
+
+              ${d.references ? `<section>
+                <div style="font-size:15px;font-weight:800;color:#2465AB;letter-spacing:0.04em;text-transform:uppercase;padding-bottom:6px;border-bottom:1.5px solid #000000;margin-bottom:10px;">REFERENCES</div>
+                <div style="font-size:11.5px;line-height:1.5;color:#373741;">${nl(d.references)}</div>
+              </section>` : ''}
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
+      const mkAvatar = (size, ringCss, bg, fg) => state.photoUrl
+        ? `<img src="${state.photoUrl}" alt="Photo" style="width:${size}px;height:${size}px;border-radius:9999px;object-fit:cover;display:block;${ringCss}" />`
+        : `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${bg};color:${fg};display:flex;align-items:center;justify-content:center;font-size:${Math.round(size*0.28)}px;font-weight:800;${ringCss}">${esc((d.full_name || 'CV').slice(0,2).toUpperCase())}</div>`;
+
+      const listBullets = (txt, clr, sz = '11.5px') => String(txt || '').split(/[,\n]+/).map((s) => s.trim()).filter(Boolean)
+        .map((s) => `<li style="margin-bottom:4px;font-size:${sz};color:${clr};line-height:1.4;">${esc(s)}</li>`).join('');
+
+      const splitExp = (arr) => arr.filter(Boolean).map((item) => {
+        const lines = String(item).split('\n');
+        return { head: lines[0] || '', body: lines.slice(1).join('\n') };
+      });
+
+      const svgIcon = (path, color = '#FFFFFF', sz = 12) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">${path}</svg>`;
+      const iPhone = '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.63 2.63a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.45-1.2a2 2 0 0 1 2.11-.45c.85.3 1.73.51 2.63.63A2 2 0 0 1 22 16.92z"/>';
+      const iMail = '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>';
+      const iPin = '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>';
+      const iGlobe = '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>';
+      const iCap = '<path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>';
+      const iGear = '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>';
+
+      // CODE 2 — Deep Navy (#0C3A76 + #F0F0F0 + #323B4C)
+      if (state.templateId === 'code2') {
+        const exps = splitExp([d.experience1, d.experience2]);
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;display:flex;font-family:'Inter','Noto Sans Khmer',sans-serif;background:#F0F0F0;color:#323B4C;">
+            <aside style="width:33%;background:#0C3A76;color:#FFFFFF;padding:28px 20px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px;">
+              <div style="display:flex;justify-content:center;">${mkAvatar(160, 'border:5px solid #FFFFFF;', '#1e4e8c', '#FFFFFF')}</div>
+              <section>
+                <div style="font-size:14px;font-weight:800;letter-spacing:0.08em;padding-bottom:6px;border-bottom:1.5px solid #FFFFFF;margin-bottom:10px;">PROFILE INFO</div>
+                <div style="font-size:11px;line-height:1.55;opacity:0.95;">${nl(d.objective)}</div>
+              </section>
+              <section>
+                <div style="font-size:14px;font-weight:800;letter-spacing:0.08em;padding-bottom:6px;border-bottom:1.5px solid #FFFFFF;margin-bottom:10px;">SKILLS</div>
+                <ul style="margin:0;padding-left:16px;list-style:disc;">${listBullets(d.skills, '#FFFFFF', '11px')}</ul>
+              </section>
+              ${d.references ? `<section>
+                <div style="font-size:14px;font-weight:800;letter-spacing:0.08em;padding-bottom:6px;border-bottom:1.5px solid #FFFFFF;margin-bottom:10px;">REFERENCE</div>
+                <div style="font-size:10.5px;line-height:1.5;opacity:0.95;">${nl(d.references)}</div>
+              </section>` : ''}
+              ${d.languages ? `<section>
+                <div style="font-size:14px;font-weight:800;letter-spacing:0.08em;padding-bottom:6px;border-bottom:1.5px solid #FFFFFF;margin-bottom:10px;">LANGUAGES</div>
+                <ul style="margin:0;padding-left:16px;list-style:disc;">${listBullets(d.languages, '#FFFFFF', '11px')}</ul>
+              </section>` : ''}
+            </aside>
+            <div style="width:67%;padding:34px 28px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px;">
+              <div>
+                <h1 style="font-size:32px;font-weight:800;color:#0C3A76;letter-spacing:0.04em;margin:0;line-height:1.1;">${esc((d.full_name || 'FULL NAME').toUpperCase())}</h1>
+                <div style="font-size:15px;color:#323B4C;margin-top:4px;font-weight:500;">${esc(d.position)}</div>
+                <div style="margin-top:16px;border-top:1.5px solid #0C3A76;padding-top:10px;display:flex;flex-wrap:wrap;gap:12px;font-size:10.5px;color:#323B4C;">
+                  ${d.email ? `<span>${esc(d.email)}</span>` : ''}
+                  ${d.phone ? `<span style="border-left:1px solid #0C3A76;padding-left:12px;">${esc(d.phone)}</span>` : ''}
+                  ${d.address ? `<span style="border-left:1px solid #0C3A76;padding-left:12px;">${esc(d.address)}</span>` : ''}
+                </div>
+              </div>
+              <section>
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+                  <span style="width:30px;height:30px;border-radius:9999px;background:#0C3A76;display:inline-flex;align-items:center;justify-content:center;">${svgIcon(iCap, '#FFFFFF', 15)}</span>
+                  <span style="font-size:16px;font-weight:800;color:#0C3A76;letter-spacing:0.06em;">EDUCATION</span>
+                </div>
+                <div style="border-left:1.5px solid #0C3A76;border-bottom:1.5px solid #0C3A76;margin-left:15px;padding:6px 0 14px 20px;font-size:11.8px;line-height:1.55;">
+                  ${nl(d.education)}
+                </div>
+              </section>
+              <section>
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+                  <span style="width:30px;height:30px;border-radius:9999px;background:#0C3A76;display:inline-flex;align-items:center;justify-content:center;">${svgIcon(iGear, '#FFFFFF', 15)}</span>
+                  <span style="font-size:16px;font-weight:800;color:#0C3A76;letter-spacing:0.06em;">EXPERIENCE</span>
+                </div>
+                <div style="border-left:1.5px solid #0C3A76;border-bottom:1.5px solid #0C3A76;margin-left:15px;padding:6px 0 16px 20px;display:flex;flex-direction:column;gap:14px;">
+                  ${exps.map((x) => `<div><div style="font-size:12.5px;font-weight:700;color:#323B4C;">${esc(x.head)}</div>${x.body ? `<div style="font-size:11.3px;line-height:1.5;margin-top:3px;">${nl(x.body)}</div>` : ''}</div>`).join('')}
+                </div>
+              </section>
+              ${d.volunteer ? `<section><div style="font-size:13px;font-weight:800;color:#0C3A76;margin-bottom:4px;">VOLUNTEER WORK</div><div style="font-size:11.5px;line-height:1.5;">${nl(d.volunteer)}</div></section>` : ''}
+              ${d.hobbies ? `<section><div style="font-size:13px;font-weight:800;color:#0C3A76;margin-bottom:4px;">HOBBIES</div><div style="font-size:11.5px;">${nl(d.hobbies)}</div></section>` : ''}
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
+      // CODE 3 — Slate Teal (#D9D9D9 + #5E787D + #545454)
+      if (state.templateId === 'code3') {
+        const exps = splitExp([d.experience1, d.experience2]);
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;background:#FFFFFF;font-family:'Inter','Noto Sans Khmer',sans-serif;color:#545454;position:relative;box-sizing:border-box;">
+            <!-- Full-width Slate Teal ribbon bar -->
+            <div style="position:absolute;left:0;right:0;top:114px;height:30px;background:#5E787D;display:flex;align-items:center;padding-left:38%;color:#FFFFFF;font-size:12px;font-weight:600;letter-spacing:0.22em;text-transform:uppercase;z-index:1;">
+              ${esc(d.position || 'POSITION')}
+            </div>
+            <div style="display:flex;min-height:297mm;">
+              <aside style="width:31%;margin-left:8mm;background:#D9D9D9;padding:28px 18px 24px 18px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px;position:relative;z-index:2;">
+                <div style="display:flex;justify-content:center;margin-top:8px;">${mkAvatar(152, 'border:8px solid #FFFFFF;', '#5E787D', '#FFFFFF')}</div>
+                <section>
+                  <div style="font-size:14px;font-weight:800;color:#5E787D;letter-spacing:0.08em;padding-bottom:6px;border-bottom:1.5px solid #5E787D;margin-bottom:10px;">CONTACT</div>
+                  <div style="display:flex;flex-direction:column;gap:7px;font-size:11px;">
+                    ${d.phone ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iPhone, '#545454', 12)}<span>${esc(d.phone)}</span></div>` : ''}
+                    ${d.email ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iMail, '#545454', 12)}<span style="word-break:break-all;">${esc(d.email)}</span></div>` : ''}
+                    ${d.address ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iPin, '#545454', 12)}<span>${esc(d.address)}</span></div>` : ''}
+                  </div>
+                </section>
+                <section>
+                  <div style="font-size:14px;font-weight:800;color:#5E787D;letter-spacing:0.08em;padding-bottom:6px;border-bottom:1.5px solid #5E787D;margin-bottom:10px;">EDUCATION</div>
+                  <div style="font-size:11.2px;line-height:1.5;">${nl(d.education)}</div>
+                </section>
+                <section>
+                  <div style="font-size:14px;font-weight:800;color:#5E787D;letter-spacing:0.08em;padding-bottom:6px;border-bottom:1.5px solid #5E787D;margin-bottom:10px;">SKILLS</div>
+                  <ul style="margin:0;padding-left:15px;list-style:disc;">${listBullets(d.skills, '#545454', '11px')}</ul>
+                </section>
+                ${d.languages ? `<section>
+                  <div style="font-size:14px;font-weight:800;color:#5E787D;letter-spacing:0.08em;padding-bottom:6px;border-bottom:1.5px solid #5E787D;margin-bottom:10px;">LANGUAGES</div>
+                  <ul style="margin:0;padding-left:15px;list-style:disc;">${listBullets(d.languages, '#545454', '11px')}</ul>
+                </section>` : ''}
+              </aside>
+              <div style="flex:1;padding:62px 26px 26px 24px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px;">
+                <h1 style="font-size:32px;font-weight:800;color:#5E787D;letter-spacing:0.04em;margin:0;line-height:1.05;padding-bottom:46px;">${esc((d.full_name || 'FULL NAME').toUpperCase())}</h1>
+                <section>
+                  <div style="font-size:14px;font-weight:800;color:#5E787D;letter-spacing:0.08em;padding-bottom:6px;border-bottom:1.5px solid #5E787D;margin-bottom:10px;">PROFILE</div>
+                  <div style="font-size:11.5px;line-height:1.55;">${nl(d.objective)}</div>
+                </section>
+                <section>
+                  <div style="font-size:14px;font-weight:800;color:#5E787D;letter-spacing:0.08em;padding-bottom:6px;border-bottom:1.5px solid #5E787D;margin-bottom:12px;">WORK EXPERIENCE</div>
+                  <div style="border-left:1.5px solid #5E787D;padding-left:14px;display:flex;flex-direction:column;gap:14px;">
+                    ${exps.map((x) => `<div style="position:relative;"><span style="position:absolute;left:-19px;top:4px;width:8px;height:8px;background:#5E787D;display:inline-block;"></span><div style="font-size:12.5px;font-weight:700;color:#3f3f46;">${esc(x.head)}</div>${x.body ? `<div style="font-size:11.2px;line-height:1.5;margin-top:3px;">${nl(x.body)}</div>` : ''}</div>`).join('')}
+                  </div>
+                </section>
+                ${d.volunteer ? `<section><div style="font-size:14px;font-weight:800;color:#5E787D;letter-spacing:0.08em;padding-bottom:6px;border-bottom:1.5px solid #5E787D;margin-bottom:8px;">VOLUNTEER WORK</div><div style="font-size:11.2px;line-height:1.5;">${nl(d.volunteer)}</div></section>` : ''}
+                ${d.references ? `<section>
+                  <div style="font-size:14px;font-weight:800;color:#5E787D;letter-spacing:0.08em;padding-bottom:6px;border-bottom:1.5px solid #5E787D;margin-bottom:10px;">REFERENCE</div>
+                  <div style="font-size:11px;line-height:1.5;">${nl(d.references)}</div>
+                </section>` : ''}
+              </div>
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
+      // CODE 4 — Charcoal // (#3E495B + #F6F6F6 + #454448)
+      if (state.templateId === 'code4') {
+        const exps = splitExp([d.experience1, d.experience2]);
+        const nameParts = String(d.full_name || 'FULL NAME').toUpperCase().split(/\s+/);
+        const line1 = esc(nameParts[0] || '');
+        const line2 = esc(nameParts.slice(1).join(' '));
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;display:flex;font-family:'Inter','Noto Sans Khmer',sans-serif;background:#F6F6F6;color:#454448;">
+            <aside style="width:39%;background:#3E495B;color:#FFFFFF;padding:34px 24px;box-sizing:border-box;display:flex;flex-direction:column;gap:24px;">
+              <div style="display:flex;justify-content:center;">${mkAvatar(152, 'border:3px solid rgba(255,255,255,0.2);', '#1d4ed8', '#FFFFFF')}</div>
+              <section>
+                <div style="font-size:17px;font-weight:800;letter-spacing:0.04em;padding-bottom:6px;border-bottom:2px solid #FFFFFF;margin-bottom:12px;">// CONTACT</div>
+                <div style="display:flex;flex-direction:column;gap:9px;font-size:11.5px;">
+                  ${d.phone ? `<div style="display:flex;align-items:center;gap:9px;">${svgIcon(iPhone, '#FFFFFF', 13)}<span>${esc(d.phone)}</span></div>` : ''}
+                  ${d.email ? `<div style="display:flex;align-items:center;gap:9px;">${svgIcon(iMail, '#FFFFFF', 13)}<span style="word-break:break-all;">${esc(d.email)}</span></div>` : ''}
+                  ${d.dob ? `<div style="display:flex;align-items:center;gap:9px;">${svgIcon(iGlobe, '#FFFFFF', 13)}<span>${esc(d.dob)}${d.gender ? ' • ' + esc(d.gender) : ''}</span></div>` : ''}
+                  ${d.address ? `<div style="display:flex;align-items:center;gap:9px;">${svgIcon(iPin, '#FFFFFF', 13)}<span>${esc(d.address)}</span></div>` : ''}
+                </div>
+              </section>
+              <section>
+                <div style="font-size:17px;font-weight:800;letter-spacing:0.04em;padding-bottom:6px;border-bottom:2px solid #FFFFFF;margin-bottom:12px;">// ABOUT ME</div>
+                <div style="font-size:11.5px;line-height:1.58;text-align:justify;">${nl(d.objective)}</div>
+              </section>
+              ${d.languages ? `<section>
+                <div style="font-size:17px;font-weight:800;letter-spacing:0.04em;padding-bottom:6px;border-bottom:2px solid #FFFFFF;margin-bottom:12px;">// LANGUAGES</div>
+                <ul style="margin:0;padding-left:16px;list-style:disc;">${listBullets(d.languages, '#FFFFFF', '11.5px')}</ul>
+              </section>` : ''}
+            </aside>
+            <div style="width:61%;padding:48px 28px;box-sizing:border-box;display:flex;flex-direction:column;gap:24px;">
+              <div>
+                <h1 style="font-size:32px;font-weight:800;color:#3E495B;letter-spacing:0.05em;margin:0;line-height:1.12;">${line1}${line2 ? `<br/>${line2}` : ''}</h1>
+                <div style="width:76px;height:6px;background:#3E495B;margin-top:8px;"></div>
+                ${d.position ? `<div style="font-size:13px;font-weight:600;color:#454448;margin-top:10px;">${esc(d.position)}</div>` : ''}
+              </div>
+              <section>
+                <div style="font-size:17px;font-weight:800;color:#3E495B;padding-bottom:6px;border-bottom:2px solid #3E495B;margin-bottom:12px;">// EDUCATION</div>
+                <div style="font-size:12px;line-height:1.55;">${nl(d.education)}</div>
+              </section>
+              <section>
+                <div style="font-size:17px;font-weight:800;color:#3E495B;padding-bottom:6px;border-bottom:2px solid #3E495B;margin-bottom:12px;">// WORK EXPERIENCE</div>
+                <div style="display:flex;flex-direction:column;gap:12px;">
+                  ${exps.map((x) => `<div><div style="font-size:12.5px;font-weight:700;color:#3E495B;">${esc(x.head)}</div>${x.body ? `<div style="font-size:11.5px;line-height:1.5;margin-top:2px;">${nl(x.body)}</div>` : ''}</div>`).join('')}
+                </div>
+              </section>
+              <section>
+                <div style="font-size:17px;font-weight:800;color:#3E495B;padding-bottom:6px;border-bottom:2px solid #3E495B;margin-bottom:12px;">/// SKILLS</div>
+                <ul style="margin:0;padding-left:16px;list-style:disc;">${listBullets(d.skills, '#454448', '11.5px')}</ul>
+              </section>
+              ${d.references ? `<section><div style="font-size:15px;font-weight:800;color:#3E495B;padding-bottom:4px;border-bottom:1.5px solid #3E495B;margin-bottom:8px;">// REFERENCES</div><div style="font-size:11px;line-height:1.5;">${nl(d.references)}</div></section>` : ''}
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
+      // CODE 5 — Steel Blue (White left + #61769B top banner + #DEE4EF right panel)
+      if (state.templateId === 'code5') {
+        const exps = splitExp([d.experience1, d.experience2]);
+        const skItems = String(d.skills || '').split(/[,\n]+/).map((s) => s.trim()).filter(Boolean);
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;display:flex;font-family:'Inter','Noto Sans Khmer',sans-serif;background:#FFFFFF;color:#1D1E20;">
+            <aside style="width:36%;background:#FFFFFF;padding:34px 22px;box-sizing:border-box;display:flex;flex-direction:column;gap:26px;">
+              <div style="display:flex;justify-content:center;">${mkAvatar(164, '', '#DEE4EF', '#61769B')}</div>
+              <section>
+                <div style="font-size:15px;font-weight:700;letter-spacing:0.08em;color:#1D1E20;margin-bottom:10px;">ABOUT ME</div>
+                <div style="font-size:11.2px;line-height:1.6;color:#334155;">${nl(d.objective)}</div>
+              </section>
+              <section>
+                <div style="font-size:15px;font-weight:700;letter-spacing:0.08em;color:#1D1E20;margin-bottom:12px;">SKILLS</div>
+                <div style="border-left:1.5px solid #DEE4EF;padding-left:14px;display:flex;flex-direction:column;gap:10px;">
+                  ${skItems.map((sk) => `<div style="position:relative;font-size:11.5px;color:#1D1E20;"><span style="position:absolute;left:-19px;top:4px;width:8px;height:8px;border-radius:9999px;background:#DEE4EF;display:inline-block;"></span>${esc(sk)}</div>`).join('')}
+                </div>
+              </section>
+              <section>
+                <div style="font-size:15px;font-weight:700;letter-spacing:0.08em;color:#1D1E20;margin-bottom:12px;">CONTACT</div>
+                <div style="display:flex;flex-direction:column;gap:9px;font-size:11px;color:#334155;">
+                  ${d.phone ? `<div style="display:flex;align-items:center;gap:9px;">${svgIcon(iPhone, '#61769B', 14)}<span>${esc(d.phone)}</span></div>` : ''}
+                  ${d.email ? `<div style="display:flex;align-items:center;gap:9px;">${svgIcon(iMail, '#61769B', 14)}<span style="word-break:break-all;">${esc(d.email)}</span></div>` : ''}
+                  ${d.address ? `<div style="display:flex;align-items:center;gap:9px;">${svgIcon(iPin, '#61769B', 14)}<span>${esc(d.address)}</span></div>` : ''}
+                </div>
+              </section>
+            </aside>
+            <div style="width:64%;display:flex;flex-direction:column;">
+              <header style="background:#61769B;color:#FFFFFF;padding:38px 30px;box-sizing:border-box;">
+                <h1 style="font-size:32px;font-weight:700;letter-spacing:0.06em;margin:0;">${esc((d.full_name || 'FULL NAME').toUpperCase())}</h1>
+                <div style="font-size:16px;font-weight:400;margin-top:8px;opacity:0.95;">${esc(d.position)}</div>
+              </header>
+              <div style="flex:1;background:#DEE4EF;padding:30px;box-sizing:border-box;display:flex;flex-direction:column;gap:24px;">
+                <section>
+                  <div style="font-size:16px;font-weight:700;letter-spacing:0.08em;color:#1D1E20;margin-bottom:12px;">EDUCATION</div>
+                  <div style="border-left:1.5px solid #FFFFFF;padding-left:16px;position:relative;font-size:11.8px;line-height:1.58;">
+                    <span style="position:absolute;left:-5px;top:4px;width:9px;height:9px;border-radius:9999px;background:#FFFFFF;"></span>
+                    ${nl(d.education)}
+                  </div>
+                </section>
+                <section>
+                  <div style="font-size:16px;font-weight:700;letter-spacing:0.08em;color:#1D1E20;margin-bottom:12px;">EXPERIENCE</div>
+                  <div style="border-left:1.5px solid #FFFFFF;padding-left:16px;display:flex;flex-direction:column;gap:16px;">
+                    ${exps.map((x) => `<div style="position:relative;"><span style="position:absolute;left:-21px;top:4px;width:9px;height:9px;border-radius:9999px;background:#FFFFFF;"></span><div style="font-size:12.5px;font-weight:700;color:#1D1E20;">${esc(x.head)}</div>${x.body ? `<div style="font-size:11.2px;line-height:1.55;margin-top:3px;">${nl(x.body)}</div>` : ''}</div>`).join('')}
+                  </div>
+                </section>
+                ${d.languages ? `<section><div style="font-size:14px;font-weight:700;letter-spacing:0.06em;margin-bottom:6px;">LANGUAGES</div><div style="font-size:11.5px;">${nl(d.languages)}</div></section>` : ''}
+                ${d.references ? `<section><div style="font-size:14px;font-weight:700;letter-spacing:0.06em;margin-bottom:6px;">REFERENCES</div><div style="font-size:11px;line-height:1.5;">${nl(d.references)}</div></section>` : ''}
+              </div>
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
+      // CODE 6 — Executive Gray (#716F6C header + #D9D9D9 arch sidebar + #292D2D text)
+      if (state.templateId === 'code6') {
+        const exps = splitExp([d.experience1, d.experience2]);
+        const nameParts = String(d.full_name || 'FULL NAME').toUpperCase().split(/\s+/);
+        const last = nameParts.length > 1 ? nameParts.pop() : '';
+        const first = nameParts.join(' ');
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;background:#FFFFFF;font-family:'Inter','Noto Sans Khmer',sans-serif;color:#292D2D;position:relative;box-sizing:border-box;">
+            <header style="height:220px;background:#716F6C;color:#FFFFFF;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;padding-right:34px;padding-left:44%;text-align:right;box-sizing:border-box;">
+              <h1 style="font-size:34px;font-weight:500;letter-spacing:0.08em;margin:0;line-height:1.1;">${esc(first)}${last ? `<br/><strong style="font-weight:800;">${esc(last)}</strong>` : ''}</h1>
+              <div style="font-size:14px;letter-spacing:0.14em;margin-top:12px;opacity:0.95;">${esc(d.position)}</div>
+            </header>
+            <!-- Arch Left Sidebar rising over header -->
+            <aside style="position:absolute;top:24px;left:10mm;bottom:0;width:35%;background:#D9D9D9;border-top-left-radius:9999px;border-top-right-radius:9999px;padding:18px 20px 26px 20px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px;">
+              <div style="display:flex;justify-content:center;">${mkAvatar(176, '', '#716F6C', '#FFFFFF')}</div>
+              <section>
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><span style="font-size:13px;font-weight:800;letter-spacing:0.06em;">EDUCATION</span><span style="flex:1;height:1px;background:#595A5A;"></span></div>
+                <div style="font-size:11.2px;line-height:1.5;color:#333132;">${nl(d.education)}</div>
+              </section>
+              <section>
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><span style="font-size:13px;font-weight:800;letter-spacing:0.06em;">SKILLS</span><span style="flex:1;height:1px;background:#595A5A;"></span></div>
+                <ul style="margin:0;padding-left:15px;list-style:disc;">${listBullets(d.skills, '#333132', '11px')}</ul>
+              </section>
+              ${d.languages ? `<section>
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><span style="font-size:13px;font-weight:800;letter-spacing:0.06em;">LANGUAGES</span><span style="flex:1;height:1px;background:#595A5A;"></span></div>
+                <ul style="margin:0;padding-left:15px;list-style:disc;">${listBullets(d.languages, '#333132', '11px')}</ul>
+              </section>` : ''}
+              <section>
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><span style="font-size:13px;font-weight:800;letter-spacing:0.06em;">CONTACT</span><span style="flex:1;height:1px;background:#595A5A;"></span></div>
+                <div style="display:flex;flex-direction:column;gap:7px;font-size:10.8px;color:#333132;">
+                  ${d.phone ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iPhone, '#292D2D', 12)}<span>${esc(d.phone)}</span></div>` : ''}
+                  ${d.email ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iMail, '#292D2D', 12)}<span style="word-break:break-all;">${esc(d.email)}</span></div>` : ''}
+                  ${d.address ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iPin, '#292D2D', 12)}<span>${esc(d.address)}</span></div>` : ''}
+                </div>
+              </section>
+            </aside>
+            <!-- Right Content Area -->
+            <div style="margin-left:46%;padding:26px 28px 28px 18px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px;">
+              <section>
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span style="font-size:14px;font-weight:800;letter-spacing:0.06em;">PROFILE INFO</span><span style="flex:1;height:1px;background:#595A5A;"></span></div>
+                <div style="font-size:11.5px;line-height:1.58;color:#333132;">${nl(d.objective)}</div>
+              </section>
+              <section>
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;"><span style="font-size:14px;font-weight:800;letter-spacing:0.06em;">EXPERIENCE</span><span style="flex:1;height:1px;background:#595A5A;"></span></div>
+                <div style="border-left:1.5px solid #292D2D;margin-left:7px;padding-left:18px;display:flex;flex-direction:column;gap:16px;">
+                  ${exps.map((x) => `<div style="position:relative;"><span style="position:absolute;left:-26px;top:2px;width:13px;height:13px;border-radius:9999px;background:#FFFFFF;border:1.8px solid #292D2D;display:inline-block;"></span><div style="font-size:12px;font-weight:800;color:#292D2D;text-transform:uppercase;">${esc(x.head)}</div>${x.body ? `<div style="font-size:11.2px;line-height:1.52;margin-top:3px;color:#333132;">${nl(x.body)}</div>` : ''}</div>`).join('')}
+                </div>
+              </section>
+              ${d.volunteer ? `<section><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><span style="font-size:14px;font-weight:800;letter-spacing:0.06em;">ACHIEVEMENT</span><span style="flex:1;height:1px;background:#595A5A;"></span></div><div style="font-size:11.3px;line-height:1.5;">${nl(d.volunteer)}</div></section>` : ''}
+              ${d.references ? `<section><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><span style="font-size:14px;font-weight:800;letter-spacing:0.06em;">REFERENCES</span><span style="flex:1;height:1px;background:#595A5A;"></span></div><div style="font-size:11px;line-height:1.5;">${nl(d.references)}</div></section>` : ''}
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
+      // CODE 7 — Charcoal & Sky Teal (#23272A sidebar + #4DA2C3 accents)
+      if (state.templateId === 'code7') {
+        const exps = splitExp([d.experience1, d.experience2]);
+        const sks = String(d.skills || '').split(/[,\n]+/).map((s) => s.trim()).filter(Boolean).slice(0, 5);
+        const langs = String(d.languages || '').split(/[,\n]+/).map((s) => s.trim()).filter(Boolean).slice(0, 4);
+        const bars = (items, darkTrack = '#3a4046') => items.map((x, i) => {
+          const pct = [88, 78, 84, 72, 90][i % 5];
+          return `<div style="margin-bottom:7px;"><div style="font-size:10.5px;color:#FFFFFF;margin-bottom:3px;display:flex;justify-content:space-between;"><span>${esc(x)}</span></div><div style="height:5px;background:${darkTrack};border-radius:3px;overflow:hidden;"><div style="width:${pct}%;height:100%;background:#4DA2C3;"></div></div></div>`;
+        }).join('');
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;display:flex;font-family:'Inter','Noto Sans Khmer',sans-serif;background:#FFFFFF;color:#23272A;box-sizing:border-box;">
+            <aside style="width:36%;background:#23272A;color:#FFFFFF;position:relative;display:flex;flex-direction:column;padding-bottom:26px;box-sizing:border-box;">
+              <div style="background:#4DA2C3;height:130px;border-bottom-left-radius:9999px;border-bottom-right-radius:9999px;display:flex;justify-content:center;align-items:flex-end;padding-bottom:0;margin-bottom:84px;">
+                <div style="transform:translateY(68px);">${mkAvatar(152, 'border:5px solid #23272A;box-shadow:0 4px 12px rgba(0,0,0,0.3);', '#4DA2C3', '#FFFFFF')}</div>
+              </div>
+              <div style="padding:0 22px;display:flex;flex-direction:column;gap:18px;flex:1;">
+                <div style="text-align:center;">
+                  <div style="font-size:20px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;line-height:1.15;">${esc(d.full_name || 'FULL NAME')}</div>
+                  <div style="font-size:11.5px;color:#4DA2C3;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;margin-top:5px;">${esc(d.position)}</div>
+                </div>
+                <section>
+                  <div style="font-size:12px;font-weight:800;color:#4DA2C3;letter-spacing:0.08em;border-bottom:1px solid #4DA2C3;padding-bottom:4px;margin-bottom:8px;">CONTACT</div>
+                  <div style="display:flex;flex-direction:column;gap:6px;font-size:10.5px;line-height:1.35;">
+                    ${d.phone ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iPhone, '#4DA2C3', 12)}<span>${esc(d.phone)}</span></div>` : ''}
+                    ${d.email ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iMail, '#4DA2C3', 12)}<span style="word-break:break-all;">${esc(d.email)}</span></div>` : ''}
+                    ${d.address ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iPin, '#4DA2C3', 12)}<span>${esc(d.address)}</span></div>` : ''}
+                    ${d.dob ? `<div style="font-size:10px;opacity:0.85;margin-top:2px;">DOB: ${esc(d.dob)}</div>` : ''}
+                  </div>
+                </section>
+                <section>
+                  <div style="font-size:12px;font-weight:800;color:#4DA2C3;letter-spacing:0.08em;border-bottom:1px solid #4DA2C3;padding-bottom:4px;margin-bottom:8px;">PRO SKILLS</div>
+                  ${bars(sks)}
+                </section>
+                ${langs.length ? `<section>
+                  <div style="font-size:12px;font-weight:800;color:#4DA2C3;letter-spacing:0.08em;border-bottom:1px solid #4DA2C3;padding-bottom:4px;margin-bottom:8px;">LANGUAGES</div>
+                  ${bars(langs)}
+                </section>` : ''}
+              </div>
+              <div style="height:10px;background:#4DA2C3;position:absolute;bottom:0;left:0;right:0;"></div>
+            </aside>
+            <div style="flex:1;padding:34px 30px 28px 28px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px;">
+              <section>
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><span style="font-size:14px;font-weight:800;color:#23272A;letter-spacing:0.08em;">PROFILE</span><span style="flex:1;height:2px;background:#4DA2C3;"></span></div>
+                <div style="font-size:11.5px;line-height:1.58;color:#333;">${nl(d.objective)}</div>
+              </section>
+              <section>
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><span style="font-size:14px;font-weight:800;color:#23272A;letter-spacing:0.08em;">EXPERIENCE</span><span style="flex:1;height:2px;background:#4DA2C3;"></span></div>
+                <div style="display:flex;flex-direction:column;gap:14px;">
+                  ${exps.map((x) => `<div style="border-left:2px solid #4DA2C3;padding-left:12px;"><div style="font-size:12px;font-weight:800;color:#23272A;">${esc(x.head)}</div>${x.body ? `<div style="font-size:11px;line-height:1.5;color:#444;margin-top:3px;">${nl(x.body)}</div>` : ''}</div>`).join('')}
+                </div>
+              </section>
+              <section>
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><span style="font-size:14px;font-weight:800;color:#23272A;letter-spacing:0.08em;">EDUCATION</span><span style="flex:1;height:2px;background:#4DA2C3;"></span></div>
+                <div style="font-size:11.3px;line-height:1.55;color:#333;">${nl(d.education)}</div>
+              </section>
+              ${d.volunteer ? `<section>
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><span style="font-size:14px;font-weight:800;color:#23272A;letter-spacing:0.08em;">CERTIFICATIONS</span><span style="flex:1;height:2px;background:#4DA2C3;"></span></div>
+                <div style="font-size:11.2px;line-height:1.5;color:#333;">${nl(d.volunteer)}</div>
+              </section>` : ''}
+              ${d.references ? `<section>
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><span style="font-size:14px;font-weight:800;color:#23272A;letter-spacing:0.08em;">REFERENCES</span><span style="flex:1;height:2px;background:#4DA2C3;"></span></div>
+                <div style="font-size:11px;line-height:1.5;color:#333;">${nl(d.references)}</div>
+              </section>` : ''}
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
+      // CODE 8 — Plum-Indigo Framed Center (#3C406E border + #2D0D3F headings)
+      if (state.templateId === 'code8') {
+        const exps = splitExp([d.experience1, d.experience2]);
+        const cIcon = (p) => `<span style="width:20px;height:20px;border-radius:9999px;background:#2D0D3F;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${svgIcon(p, '#FFFFFF', 10)}</span>`;
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;background:#FFFFFF;border:18px solid #3C406E;padding:26px 28px;box-sizing:border-box;font-family:'Inter','Noto Sans Khmer',sans-serif;color:#1f2937;display:flex;flex-direction:column;gap:18px;">
+            <div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding-bottom:14px;border-bottom:1.5px solid #3C406E;">
+              ${mkAvatar(126, 'border:4px solid #3C406E;', '#3C406E', '#FFFFFF')}
+              <h1 style="font-size:28px;font-weight:800;color:#2D0D3F;margin:10px 0 3px 0;letter-spacing:0.04em;text-transform:uppercase;">${esc(d.full_name || 'FULL NAME')}</h1>
+              <div style="font-size:12.5px;font-weight:600;color:#3C406E;letter-spacing:0.1em;text-transform:uppercase;">${esc(d.position)}</div>
+            </div>
+            <div style="display:grid;grid-template-columns:1.15fr 0.85fr;gap:24px;flex:1;">
+              <div style="display:flex;flex-direction:column;gap:18px;">
+                <section>
+                  <div style="font-size:12.5px;font-weight:800;color:#2D0D3F;letter-spacing:0.08em;border-bottom:1.5px solid #2D0D3F;padding-bottom:4px;margin-bottom:8px;">PROFILE SUMMARY</div>
+                  <div style="font-size:11.2px;line-height:1.55;">${nl(d.objective)}</div>
+                </section>
+                <section>
+                  <div style="font-size:12.5px;font-weight:800;color:#2D0D3F;letter-spacing:0.08em;border-bottom:1.5px solid #2D0D3F;padding-bottom:4px;margin-bottom:8px;">EXPERIENCE</div>
+                  <div style="display:flex;flex-direction:column;gap:12px;">
+                    ${exps.map((x) => `<div><div style="font-size:11.6px;font-weight:800;color:#2D0D3F;">${esc(x.head)}</div>${x.body ? `<div style="font-size:10.8px;line-height:1.48;margin-top:3px;">${nl(x.body)}</div>` : ''}</div>`).join('')}
+                  </div>
+                </section>
+                <section>
+                  <div style="font-size:12.5px;font-weight:800;color:#2D0D3F;letter-spacing:0.08em;border-bottom:1.5px solid #2D0D3F;padding-bottom:4px;margin-bottom:8px;">CONTACT INFO</div>
+                  <div style="display:flex;flex-direction:column;gap:7px;font-size:10.8px;">
+                    ${d.phone ? `<div style="display:flex;align-items:center;gap:8px;">${cIcon(iPhone)}<span>${esc(d.phone)}</span></div>` : ''}
+                    ${d.email ? `<div style="display:flex;align-items:center;gap:8px;">${cIcon(iMail)}<span style="word-break:break-all;">${esc(d.email)}</span></div>` : ''}
+                    ${d.address ? `<div style="display:flex;align-items:center;gap:8px;">${cIcon(iPin)}<span>${esc(d.address)}</span></div>` : ''}
+                  </div>
+                </section>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:18px;">
+                <section>
+                  <div style="font-size:12.5px;font-weight:800;color:#2D0D3F;letter-spacing:0.08em;border-bottom:1.5px solid #3C406E;padding-bottom:4px;margin-bottom:8px;">EDUCATION</div>
+                  <div style="font-size:11px;line-height:1.52;">${nl(d.education)}</div>
+                </section>
+                <section>
+                  <div style="font-size:12.5px;font-weight:800;color:#2D0D3F;letter-spacing:0.08em;border-bottom:1.5px solid #3C406E;padding-bottom:4px;margin-bottom:8px;">SKILLS</div>
+                  <ul style="margin:0;padding-left:15px;list-style:disc;">${listBullets(d.skills, '#1f2937', '10.8px')}</ul>
+                </section>
+                ${d.languages ? `<section>
+                  <div style="font-size:12.5px;font-weight:800;color:#2D0D3F;letter-spacing:0.08em;border-bottom:1.5px solid #3C406E;padding-bottom:4px;margin-bottom:8px;">LANGUAGES</div>
+                  <ul style="margin:0;padding-left:15px;list-style:disc;">${listBullets(d.languages, '#1f2937', '10.8px')}</ul>
+                </section>` : ''}
+                ${d.references ? `<section>
+                  <div style="font-size:12.5px;font-weight:800;color:#2D0D3F;letter-spacing:0.08em;border-bottom:1.5px solid #3C406E;padding-bottom:4px;margin-bottom:8px;">REFERENCES</div>
+                  <div style="font-size:10.5px;line-height:1.48;">${nl(d.references)}</div>
+                </section>` : ''}
+              </div>
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
+      // CODE 9 — Deep Navy Curved Notch Header (#163853 + white 2-col)
+      if (state.templateId === 'code9') {
+        const exps = splitExp([d.experience1, d.experience2]);
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;background:#FFFFFF;font-family:'Inter','Noto Sans Khmer',sans-serif;color:#1f2937;display:flex;flex-direction:column;box-sizing:border-box;">
+            <header style="background:#163853;color:#FFFFFF;padding:28px 34px 28px 34px;display:flex;align-items:center;gap:24px;border-bottom-left-radius:56px;">
+              ${mkAvatar(142, 'border:5px solid #FFFFFF;flex-shrink:0;', '#254e6e', '#FFFFFF')}
+              <div style="flex:1;min-width:0;">
+                <h1 style="font-size:30px;font-weight:800;margin:0;letter-spacing:0.04em;text-transform:uppercase;line-height:1.12;">${esc(d.full_name || 'FULL NAME')}</h1>
+                <div style="font-size:13px;letter-spacing:0.1em;margin-top:6px;opacity:0.9;text-transform:uppercase;">${esc(d.position)}</div>
+                <div style="font-size:10.8px;line-height:1.48;margin-top:10px;opacity:0.92;">${esc(String(d.objective || '').slice(0, 220))}</div>
+              </div>
+            </header>
+            <div style="display:grid;grid-template-columns:0.88fr 1.12fr;gap:24px;padding:26px 32px;flex:1;box-sizing:border-box;">
+              <aside style="display:flex;flex-direction:column;gap:20px;padding-right:16px;border-right:1.5px solid #163853;">
+                <section>
+                  <div style="font-size:13px;font-weight:800;color:#163853;letter-spacing:0.08em;margin-bottom:8px;">EDUCATION</div>
+                  <div style="font-size:11px;line-height:1.52;">${nl(d.education)}</div>
+                </section>
+                ${d.languages ? `<section>
+                  <div style="font-size:13px;font-weight:800;color:#163853;letter-spacing:0.08em;margin-bottom:8px;">LANGUAGE</div>
+                  <ul style="margin:0;padding-left:15px;list-style:disc;">${listBullets(d.languages, '#1f2937', '11px')}</ul>
+                </section>` : ''}
+                <section>
+                  <div style="font-size:13px;font-weight:800;color:#163853;letter-spacing:0.08em;margin-bottom:8px;">SKILL</div>
+                  <ul style="margin:0;padding-left:15px;list-style:disc;">${listBullets(d.skills, '#1f2937', '11px')}</ul>
+                </section>
+                ${d.references ? `<section>
+                  <div style="font-size:13px;font-weight:800;color:#163853;letter-spacing:0.08em;margin-bottom:8px;">REFERENCE</div>
+                  <div style="font-size:10.6px;line-height:1.48;">${nl(d.references)}</div>
+                </section>` : ''}
+              </aside>
+              <div style="display:flex;flex-direction:column;gap:20px;">
+                <section>
+                  <div style="font-size:13.5px;font-weight:800;color:#163853;letter-spacing:0.08em;border-bottom:2px solid #163853;padding-bottom:4px;margin-bottom:10px;">WORK EXPERIENCE</div>
+                  <div style="display:flex;flex-direction:column;gap:14px;">
+                    ${exps.map((x) => `<div><div style="font-size:12px;font-weight:800;color:#163853;">${esc(x.head)}</div>${x.body ? `<div style="font-size:11px;line-height:1.5;margin-top:3px;">${nl(x.body)}</div>` : ''}</div>`).join('')}
+                  </div>
+                </section>
+                ${d.volunteer ? `<section>
+                  <div style="font-size:13.5px;font-weight:800;color:#163853;letter-spacing:0.08em;border-bottom:2px solid #163853;padding-bottom:4px;margin-bottom:8px;">ACHIEVEMENT</div>
+                  <div style="font-size:11px;line-height:1.5;">${nl(d.volunteer)}</div>
+                </section>` : ''}
+                <section style="margin-top:auto;padding-top:12px;border-top:1px solid #cbd5e1;">
+                  <div style="font-size:12.5px;font-weight:800;color:#163853;letter-spacing:0.08em;margin-bottom:8px;">CONTACT</div>
+                  <div style="display:flex;flex-direction:column;gap:6px;font-size:11px;">
+                    ${d.phone ? `<div style="display:flex;align-items:center;gap:8px;">${svgIcon(iPhone, '#163853', 13)}<span>${esc(d.phone)}</span></div>` : ''}
+                    ${d.email ? `<div style="display:flex;align-items:center;gap:8px;">${svgIcon(iMail, '#163853', 13)}<span style="word-break:break-all;">${esc(d.email)}</span></div>` : ''}
+                    ${d.address ? `<div style="display:flex;align-items:center;gap:8px;">${svgIcon(iPin, '#163853', 13)}<span>${esc(d.address)}</span></div>` : ''}
+                  </div>
+                </section>
+              </div>
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
+      // CODE 10 — Minimalist Editorial B&W (#FAFAFA + #000000 pills & boxes)
+      if (state.templateId === 'code10') {
+        const exps = splitExp([d.experience1, d.experience2]);
+        const sks = String(d.skills || '').split(/[,\n]+/).map((s) => s.trim()).filter(Boolean).slice(0, 8);
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;background:#FAFAFA;font-family:'Inter','Noto Sans Khmer',sans-serif;color:#000000;padding:30px 32px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px;">
+            <header style="display:flex;align-items:center;gap:26px;padding-bottom:18px;border-bottom:1.5px solid #000000;">
+              ${mkAvatar(140, 'border:3px solid #000000;flex-shrink:0;', '#e5e5e5', '#000000')}
+              <div style="flex:1;">
+                <h1 style="font-size:32px;font-weight:900;margin:0;letter-spacing:0.02em;text-transform:uppercase;line-height:1.08;">${esc(d.full_name || 'FULL NAME')}</h1>
+                <div style="display:inline-block;margin-top:10px;padding:4px 16px;border:1.5px solid #000000;border-radius:9999px;font-size:11.5px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">${esc(d.position || 'POSITION')}</div>
+              </div>
+            </header>
+            <div style="display:grid;grid-template-columns:0.9fr 1.1fr;gap:28px;flex:1;">
+              <div style="display:flex;flex-direction:column;gap:18px;">
+                <section>
+                  <div style="font-size:13px;font-weight:900;letter-spacing:0.1em;margin-bottom:8px;">ABOUT ME</div>
+                  <div style="font-size:11px;line-height:1.55;">${nl(d.objective)}</div>
+                </section>
+                <section style="border:1.5px solid #000000;border-radius:12px;padding:14px 16px;background:#FFFFFF;">
+                  <div style="font-size:12.5px;font-weight:900;letter-spacing:0.1em;margin-bottom:8px;">SKILLS</div>
+                  <ul style="margin:0;padding-left:15px;list-style:disc;">${sks.map((s) => `<li style="font-size:10.8px;margin-bottom:4px;">${esc(s)}</li>`).join('')}</ul>
+                </section>
+                <section>
+                  <div style="font-size:13px;font-weight:900;letter-spacing:0.1em;margin-bottom:8px;">CONTACT</div>
+                  <div style="display:flex;flex-direction:column;gap:7px;font-size:10.8px;">
+                    ${d.phone ? `<div style="display:flex;align-items:center;gap:8px;">${svgIcon(iPhone, '#000000', 12)}<span>${esc(d.phone)}</span></div>` : ''}
+                    ${d.email ? `<div style="display:flex;align-items:center;gap:8px;">${svgIcon(iMail, '#000000', 12)}<span style="word-break:break-all;">${esc(d.email)}</span></div>` : ''}
+                    ${d.address ? `<div style="display:flex;align-items:center;gap:8px;">${svgIcon(iPin, '#000000', 12)}<span>${esc(d.address)}</span></div>` : ''}
+                  </div>
+                </section>
+                ${d.languages ? `<section><div style="font-size:13px;font-weight:900;letter-spacing:0.1em;margin-bottom:6px;">LANGUAGES</div><div style="font-size:10.8px;line-height:1.5;">${nl(d.languages)}</div></section>` : ''}
+              </div>
+              <div style="display:flex;flex-direction:column;gap:20px;">
+                <section>
+                  <div style="font-size:13px;font-weight:900;letter-spacing:0.1em;border-bottom:1.5px solid #000000;padding-bottom:4px;margin-bottom:10px;">EDUCATION</div>
+                  <div style="font-size:11.2px;line-height:1.55;">${nl(d.education)}</div>
+                </section>
+                <section>
+                  <div style="font-size:13px;font-weight:900;letter-spacing:0.1em;border-bottom:1.5px solid #000000;padding-bottom:4px;margin-bottom:10px;">EXPERIENCE</div>
+                  <div style="display:flex;flex-direction:column;gap:14px;">
+                    ${exps.map((x) => `<div style="padding-bottom:10px;border-bottom:1px solid #d4d4d4;"><div style="font-size:12px;font-weight:800;">${esc(x.head)}</div>${x.body ? `<div style="font-size:11px;line-height:1.52;margin-top:3px;">${nl(x.body)}</div>` : ''}</div>`).join('')}
+                  </div>
+                </section>
+                ${d.references ? `<section>
+                  <div style="font-size:13px;font-weight:900;letter-spacing:0.1em;border-bottom:1.5px solid #000000;padding-bottom:4px;margin-bottom:8px;">REFERENCES</div>
+                  <div style="font-size:10.8px;line-height:1.5;">${nl(d.references)}</div>
+                </section>` : ''}
+              </div>
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
+      // CODE 11 — Cool Gray-Blue Split Card (#D5DCDF + #FFFFFF card + #27384C pills)
+      if (state.templateId === 'code11') {
+        const exps = splitExp([d.experience1, d.experience2]);
+        const sks = String(d.skills || '').split(/[,\n]+/).map((s) => s.trim()).filter(Boolean).slice(0, 8);
+        const langs = String(d.languages || '').split(/[,\n]+/).map((s) => s.trim()).filter(Boolean).slice(0, 5);
+        const rectPhoto = state.photoUrl
+          ? `<img src="${state.photoUrl}" alt="Photo" style="width:100%;height:190px;object-fit:cover;border-radius:10px;display:block;border:3px solid #FFFFFF;" />`
+          : `<div style="width:100%;height:190px;border-radius:10px;background:#27384C;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:800;">${esc((d.full_name || 'CV').slice(0,2).toUpperCase())}</div>`;
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;background:#D5DCDF;font-family:'Inter','Noto Sans Khmer',sans-serif;color:#262626;padding:24px;box-sizing:border-box;display:flex;gap:20px;">
+            <aside style="width:34%;display:flex;flex-direction:column;gap:18px;">
+              ${rectPhoto}
+              <div>
+                <h1 style="font-size:22px;font-weight:900;color:#000000;margin:0;line-height:1.12;text-transform:uppercase;">${esc(d.full_name || 'FULL NAME')}</h1>
+                <div style="font-size:11.5px;font-weight:700;color:#27384C;margin-top:4px;">${esc(d.position)}</div>
+              </div>
+              <section>
+                <div style="font-size:12.5px;font-weight:800;color:#000000;border-bottom:2px solid #262626;padding-bottom:3px;margin-bottom:8px;">Skills</div>
+                <ul style="margin:0;padding-left:15px;list-style:disc;">${listBullets(d.skills, '#262626', '10.8px')}</ul>
+              </section>
+              <section>
+                <div style="font-size:12.5px;font-weight:800;color:#000000;border-bottom:2px solid #262626;padding-bottom:3px;margin-bottom:8px;">Contact</div>
+                <div style="display:flex;flex-direction:column;gap:6px;font-size:10.5px;">
+                  ${d.phone ? `<div style="display:flex;align-items:center;gap:6px;">${svgIcon(iPhone, '#27384C', 11)}<span>${esc(d.phone)}</span></div>` : ''}
+                  ${d.email ? `<div style="display:flex;align-items:center;gap:6px;">${svgIcon(iMail, '#27384C', 11)}<span style="word-break:break-all;">${esc(d.email)}</span></div>` : ''}
+                  ${d.address ? `<div style="display:flex;align-items:center;gap:6px;">${svgIcon(iPin, '#27384C', 11)}<span>${esc(d.address)}</span></div>` : ''}
+                </div>
+              </section>
+              ${d.education ? `<section>
+                <div style="font-size:12.5px;font-weight:800;color:#000000;border-bottom:2px solid #262626;padding-bottom:3px;margin-bottom:8px;">Education</div>
+                <div style="font-size:10.6px;line-height:1.48;">${nl(d.education)}</div>
+              </section>` : ''}
+            </aside>
+            <div style="flex:1;background:#FFFFFF;border-radius:14px;padding:24px 26px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px;box-shadow:0 4px 14px rgba(0,0,0,0.06);">
+              <section>
+                <div style="font-size:14px;font-weight:800;color:#000000;border-bottom:3px solid #262626;padding-bottom:5px;margin-bottom:9px;">Profile</div>
+                <div style="font-size:11.3px;line-height:1.58;color:#333;">${nl(d.objective)}</div>
+              </section>
+              <section>
+                <div style="font-size:14px;font-weight:800;color:#000000;border-bottom:3px solid #262626;padding-bottom:5px;margin-bottom:10px;">Work Experience</div>
+                <div style="display:flex;flex-direction:column;gap:14px;">
+                  ${exps.map((x) => `<div><div style="font-size:12px;font-weight:800;color:#27384C;">${esc(x.head)}</div>${x.body ? `<div style="font-size:11px;line-height:1.52;margin-top:3px;">${nl(x.body)}</div>` : ''}</div>`).join('')}
+                </div>
+              </section>
+              <section>
+                <div style="font-size:13.5px;font-weight:800;color:#000000;margin-bottom:8px;">Expertise</div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  ${sks.slice(0, 6).map((s) => `<span style="padding:3px 10px;border:1.5px solid #27384C;border-radius:9999px;font-size:10px;font-weight:600;color:#27384C;">${esc(s)}</span>`).join('')}
+                </div>
+              </section>
+              ${langs.length ? `<section>
+                <div style="font-size:13.5px;font-weight:800;color:#000000;margin-bottom:8px;">Language</div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  ${langs.map((l) => `<span style="padding:4px 12px;background:#27384C;border-radius:9999px;font-size:10px;font-weight:600;color:#FFFFFF;">${esc(l)}</span>`).join('')}
+                </div>
+              </section>` : ''}
+              ${d.references ? `<section>
+                <div style="font-size:13.5px;font-weight:800;color:#000000;border-bottom:2px solid #262626;padding-bottom:4px;margin-bottom:8px;">References</div>
+                <div style="font-size:10.8px;line-height:1.5;">${nl(d.references)}</div>
+              </section>` : ''}
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
+      // CODE 12 — Dark Teal Executive (#1A3C40 banner + #1D5C63 sidebar + #F5F4F4 body)
+      if (state.templateId === 'code12') {
+        const exps = splitExp([d.experience1, d.experience2]);
+        const sks = String(d.skills || '').split(/[,\n]+/).map((s) => s.trim()).filter(Boolean).slice(0, 5);
+        const langs = String(d.languages || '').split(/[,\n]+/).map((s) => s.trim()).filter(Boolean).slice(0, 4);
+        const tBars = (items) => items.map((x, i) => {
+          const pct = [86, 78, 90, 74, 82][i % 5];
+          return `<div style="margin-bottom:7px;"><div style="font-size:10.5px;color:#FFFFFF;margin-bottom:3px;">${esc(x)}</div><div style="height:5px;background:#1A3C40;border-radius:3px;overflow:hidden;"><div style="width:${pct}%;height:100%;background:#FFFFFF;"></div></div></div>`;
+        }).join('');
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;background:#F5F4F4;font-family:'Inter','Noto Sans Khmer',sans-serif;color:#2C3333;position:relative;box-sizing:border-box;">
+            <header style="height:175px;background:#1A3C40;color:#FFFFFF;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;padding-right:34px;padding-left:38%;text-align:right;box-sizing:border-box;">
+              <h1 style="font-size:30px;font-weight:800;letter-spacing:0.06em;margin:0;text-transform:uppercase;line-height:1.12;">${esc(d.full_name || 'FULL NAME')}</h1>
+              <div style="font-size:12.5px;letter-spacing:0.14em;margin-top:8px;opacity:0.9;text-transform:uppercase;">${esc(d.position)}</div>
+            </header>
+            <aside style="position:absolute;top:0;left:0;bottom:0;width:34%;background:#1D5C63;color:#FFFFFF;padding:30px 20px 26px 20px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px;">
+              <div style="display:flex;justify-content:center;padding-top:6px;">${mkAvatar(156, 'border:5px solid #FFFFFF;', '#1A3C40', '#FFFFFF')}</div>
+              <section>
+                <div style="font-size:12.5px;font-weight:800;letter-spacing:0.1em;border-bottom:1px solid rgba(255,255,255,0.6);padding-bottom:4px;margin-bottom:8px;">CONTACT</div>
+                <div style="display:flex;flex-direction:column;gap:7px;font-size:10.6px;">
+                  ${d.phone ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iPhone, '#FFFFFF', 12)}<span>${esc(d.phone)}</span></div>` : ''}
+                  ${d.email ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iMail, '#FFFFFF', 12)}<span style="word-break:break-all;">${esc(d.email)}</span></div>` : ''}
+                  ${d.address ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iPin, '#FFFFFF', 12)}<span>${esc(d.address)}</span></div>` : ''}
+                </div>
+              </section>
+              <section>
+                <div style="font-size:12.5px;font-weight:800;letter-spacing:0.1em;border-bottom:1px solid rgba(255,255,255,0.6);padding-bottom:4px;margin-bottom:8px;">SKILLS</div>
+                ${tBars(sks)}
+              </section>
+              ${langs.length ? `<section>
+                <div style="font-size:12.5px;font-weight:800;letter-spacing:0.1em;border-bottom:1px solid rgba(255,255,255,0.6);padding-bottom:4px;margin-bottom:8px;">LANGUAGES</div>
+                ${tBars(langs)}
+              </section>` : ''}
+            </aside>
+            <div style="margin-left:34%;padding:28px 30px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px;">
+              <section>
+                <div style="font-size:14px;font-weight:800;color:#1A3C40;letter-spacing:0.08em;border-bottom:2px solid #1D5C63;padding-bottom:5px;margin-bottom:9px;">PROFILE</div>
+                <div style="font-size:11.4px;line-height:1.58;">${nl(d.objective)}</div>
+              </section>
+              <section>
+                <div style="font-size:14px;font-weight:800;color:#1A3C40;letter-spacing:0.08em;border-bottom:2px solid #1D5C63;padding-bottom:5px;margin-bottom:10px;">WORK EXPERIENCE</div>
+                <div style="display:flex;flex-direction:column;gap:14px;">
+                  ${exps.map((x) => `<div><div style="font-size:12px;font-weight:800;color:#1D5C63;">${esc(x.head)}</div>${x.body ? `<div style="font-size:11px;line-height:1.52;margin-top:3px;">${nl(x.body)}</div>` : ''}</div>`).join('')}
+                </div>
+              </section>
+              <section>
+                <div style="font-size:14px;font-weight:800;color:#1A3C40;letter-spacing:0.08em;border-bottom:2px solid #1D5C63;padding-bottom:5px;margin-bottom:9px;">EDUCATION</div>
+                <div style="font-size:11.2px;line-height:1.55;">${nl(d.education)}</div>
+              </section>
+              ${d.references ? `<section>
+                <div style="font-size:14px;font-weight:800;color:#1A3C40;letter-spacing:0.08em;border-bottom:2px solid #1D5C63;padding-bottom:5px;margin-bottom:9px;">REFERENCES</div>
+                <div style="font-size:11px;line-height:1.5;">${nl(d.references)}</div>
+              </section>` : ''}
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
+      // CODE 13 — Dark Slate Classic (#323B4C sidebar + #3E4D69 ring + clean #3D3D3D body)
+      if (state.templateId === 'code13') {
+        const exps = splitExp([d.experience1, d.experience2]);
+        const refs = String(d.references || '').split(/\n{2,}/).map((r) => r.trim()).filter(Boolean);
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;display:flex;font-family:'Inter','Noto Sans Khmer',sans-serif;background:#FFFFFF;color:#3D3D3D;box-sizing:border-box;">
+            <aside style="width:35%;background:#323B4C;color:#FFFFFF;padding:30px 22px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px;">
+              <div style="display:flex;justify-content:center;">${mkAvatar(152, 'border:6px solid #3E4D69;', '#464A4E', '#FFFFFF')}</div>
+              <section>
+                <div style="font-size:13px;font-weight:800;letter-spacing:0.06em;border-bottom:1px solid #FFFFFF;padding-bottom:5px;margin-bottom:9px;">Contact</div>
+                <div style="display:flex;flex-direction:column;gap:7px;font-size:10.6px;line-height:1.35;">
+                  ${d.phone ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iPhone, '#FFFFFF', 12)}<span>${esc(d.phone)}</span></div>` : ''}
+                  ${d.email ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iMail, '#FFFFFF', 12)}<span style="word-break:break-all;">${esc(d.email)}</span></div>` : ''}
+                  ${d.address ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iPin, '#FFFFFF', 12)}<span>${esc(d.address)}</span></div>` : ''}
+                </div>
+              </section>
+              <section>
+                <div style="font-size:13px;font-weight:800;letter-spacing:0.06em;border-bottom:1px solid #FFFFFF;padding-bottom:5px;margin-bottom:9px;">Education</div>
+                <div style="font-size:10.8px;line-height:1.5;">${nl(d.education)}</div>
+              </section>
+              <section>
+                <div style="font-size:13px;font-weight:800;letter-spacing:0.06em;border-bottom:1px solid #FFFFFF;padding-bottom:5px;margin-bottom:9px;">Skills</div>
+                <ul style="margin:0;padding-left:15px;list-style:disc;">${listBullets(d.skills, '#FFFFFF', '10.8px')}</ul>
+              </section>
+              ${d.languages ? `<section>
+                <div style="font-size:13px;font-weight:800;letter-spacing:0.06em;border-bottom:1px solid #FFFFFF;padding-bottom:5px;margin-bottom:9px;">Language</div>
+                <ul style="margin:0;padding-left:15px;list-style:disc;">${listBullets(d.languages, '#FFFFFF', '10.8px')}</ul>
+              </section>` : ''}
+            </aside>
+            <div style="flex:1;padding:38px 30px 28px 30px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px;">
+              <div>
+                <h1 style="font-size:32px;font-weight:800;color:#3D3D3D;margin:0;line-height:1.12;">${esc(d.full_name || 'Full Name')}</h1>
+                <div style="font-size:13.5px;color:#737373;margin-top:5px;letter-spacing:0.06em;">${esc(d.position)}</div>
+              </div>
+              <section>
+                <div style="font-size:14px;font-weight:800;color:#323B4C;border-bottom:1.5px solid #323B4C;padding-bottom:4px;margin-bottom:9px;">About Me</div>
+                <div style="font-size:11.4px;line-height:1.58;">${nl(d.objective)}</div>
+              </section>
+              <section>
+                <div style="font-size:14px;font-weight:800;color:#323B4C;border-bottom:1.5px solid #323B4C;padding-bottom:4px;margin-bottom:10px;">Work Experience</div>
+                <div style="display:flex;flex-direction:column;gap:14px;">
+                  ${exps.map((x) => `<div><div style="font-size:12px;font-weight:800;color:#3D3D3D;">${esc(x.head)}</div>${x.body ? `<div style="font-size:11px;line-height:1.52;margin-top:3px;color:#464A4E;">${nl(x.body)}</div>` : ''}</div>`).join('')}
+                </div>
+              </section>
+              ${refs.length ? `<section>
+                <div style="font-size:14px;font-weight:800;color:#323B4C;border-bottom:1.5px solid #323B4C;padding-bottom:4px;margin-bottom:10px;">References</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;font-size:10.6px;line-height:1.48;">
+                  ${refs.slice(0, 2).map((r) => `<div>${nl(r)}</div>`).join('')}
+                </div>
+              </section>` : (d.references ? `<section>
+                <div style="font-size:14px;font-weight:800;color:#323B4C;border-bottom:1.5px solid #323B4C;padding-bottom:4px;margin-bottom:10px;">References</div>
+                <div style="font-size:10.8px;line-height:1.5;">${nl(d.references)}</div>
+              </section>` : '')}
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
+      // CODE 15 — Navy-Slate Banner & Light Gray Sidebar (#323B4C + #E4E4E4 + #FDFDFD timeline)
+      if (state.templateId === 'code15') {
+        const exps = splitExp([d.experience1, d.experience2]);
+        const badge = (p) => `<span style="width:24px;height:24px;border-radius:9999px;background:#323B4C;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${svgIcon(p, '#FFFFFF', 12)}</span>`;
+        sheet.style.minHeight = '297mm';
+        sheet.innerHTML = `
+          <div style="width:210mm;min-height:297mm;background:#FDFDFD;font-family:'Inter','Noto Sans Khmer',sans-serif;color:#163853;position:relative;box-sizing:border-box;">
+            <header style="height:175px;background:#323B4C;color:#FFFFFF;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;padding-right:34px;padding-left:38%;text-align:right;box-sizing:border-box;">
+              <h1 style="font-size:30px;font-weight:800;letter-spacing:0.06em;margin:0;text-transform:uppercase;line-height:1.12;">${esc(d.full_name || 'FULL NAME')}</h1>
+              <div style="font-size:12.5px;letter-spacing:0.14em;margin-top:8px;opacity:0.9;text-transform:uppercase;">${esc(d.position)}</div>
+            </header>
+            <aside style="position:absolute;top:24px;left:0;bottom:0;width:33%;background:#E4E4E4;color:#163853;padding:20px 20px 26px 20px;box-sizing:border-box;display:flex;flex-direction:column;gap:18px;">
+              <div style="display:flex;justify-content:center;">${mkAvatar(152, 'border:5px solid #FFFFFF;', '#323B4C', '#FFFFFF')}</div>
+              <section>
+                <div style="font-size:12.5px;font-weight:800;color:#323B4C;letter-spacing:0.08em;border-bottom:1.5px solid #323B4C;padding-bottom:4px;margin-bottom:8px;">CONTACT</div>
+                <div style="display:flex;flex-direction:column;gap:7px;font-size:10.5px;">
+                  ${d.phone ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iPhone, '#323B4C', 11)}<span>${esc(d.phone)}</span></div>` : ''}
+                  ${d.email ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iMail, '#323B4C', 11)}<span style="word-break:break-all;">${esc(d.email)}</span></div>` : ''}
+                  ${d.address ? `<div style="display:flex;align-items:center;gap:7px;">${svgIcon(iPin, '#323B4C', 11)}<span>${esc(d.address)}</span></div>` : ''}
+                </div>
+              </section>
+              <section>
+                <div style="font-size:12.5px;font-weight:800;color:#323B4C;letter-spacing:0.08em;border-bottom:1.5px solid #323B4C;padding-bottom:4px;margin-bottom:8px;">SKILLS</div>
+                <ul style="margin:0;padding-left:15px;list-style:disc;">${listBullets(d.skills, '#163853', '10.6px')}</ul>
+              </section>
+              ${d.languages ? `<section>
+                <div style="font-size:12.5px;font-weight:800;color:#323B4C;letter-spacing:0.08em;border-bottom:1.5px solid #323B4C;padding-bottom:4px;margin-bottom:8px;">LANGUAGES</div>
+                <ul style="margin:0;padding-left:15px;list-style:disc;">${listBullets(d.languages, '#163853', '10.6px')}</ul>
+              </section>` : ''}
+              ${d.references ? `<section>
+                <div style="font-size:12.5px;font-weight:800;color:#323B4C;letter-spacing:0.08em;border-bottom:1.5px solid #323B4C;padding-bottom:4px;margin-bottom:8px;">REFERENCE</div>
+                <div style="font-size:10.4px;line-height:1.48;">${nl(d.references)}</div>
+              </section>` : ''}
+            </aside>
+            <div style="margin-left:33%;padding:26px 28px 28px 28px;box-sizing:border-box;display:flex;flex-direction:column;gap:22px;">
+              <section>
+                <div style="display:flex;align-items:center;gap:10px;border-bottom:1.5px solid #323B4C;padding-bottom:6px;margin-bottom:10px;">${badge(iGlobe)}<span style="font-size:14px;font-weight:800;color:#323B4C;letter-spacing:0.06em;">PROFILE</span></div>
+                <div style="font-size:11.3px;line-height:1.58;color:#333;">${nl(d.objective)}</div>
+              </section>
+              <section>
+                <div style="display:flex;align-items:center;gap:10px;border-bottom:1.5px solid #323B4C;padding-bottom:6px;margin-bottom:12px;">${badge(iGear)}<span style="font-size:14px;font-weight:800;color:#323B4C;letter-spacing:0.06em;">WORK EXPERIENCE</span></div>
+                <div style="border-left:1.5px solid #323B4C;margin-left:10px;padding-left:18px;display:flex;flex-direction:column;gap:16px;">
+                  ${exps.map((x) => `<div style="position:relative;"><span style="position:absolute;left:-24px;top:3px;width:10px;height:10px;border-radius:9999px;background:#323B4C;display:inline-block;"></span><div style="font-size:12px;font-weight:800;color:#163853;">${esc(x.head)}</div>${x.body ? `<div style="font-size:11px;line-height:1.52;margin-top:3px;color:#333;">${nl(x.body)}</div>` : ''}</div>`).join('')}
+                </div>
+              </section>
+              <section>
+                <div style="display:flex;align-items:center;gap:10px;border-bottom:1.5px solid #323B4C;padding-bottom:6px;margin-bottom:10px;">${badge(iCap)}<span style="font-size:14px;font-weight:800;color:#323B4C;letter-spacing:0.06em;">EDUCATION</span></div>
+                <div style="font-size:11.2px;line-height:1.55;color:#333;">${nl(d.education)}</div>
+              </section>
+            </div>
+          </div>`;
+        applyZoom();
+        return;
+      }
+
       if (state.templateId === 'ocean' || state.templateId === 'teal') {
         sheet.innerHTML = `
           <div class="grid grid-cols-12 min-h-[297mm]">
@@ -534,9 +1544,14 @@
 
     async function renderPptxLivePreview(sheet) {
       const zip = state.pptxZip;
-      const slidePath = state.slides[0];
+      const slideIdx = Math.min(state.activeSlideIdx || 0, state.slides.length - 1);
+      const slidePath = state.slides[slideIdx];
+      const slideFile = slidePath.split('/').pop();
+      const relsPath = `ppt/slides/_rels/${slideFile}.rels`;
       const nsA = 'http://schemas.openxmlformats.org/drawingml/2006/main';
       const nsP = 'http://schemas.openxmlformats.org/presentationml/2006/main';
+      const nsR = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
       let slideW = 7560000, slideH = 10692000;
       try {
         const presXml = new DOMParser().parseFromString(await zip.file('ppt/presentation.xml').async('string'), 'application/xml');
@@ -547,11 +1562,71 @@
         }
       } catch (_) {}
 
-      const xml = new DOMParser().parseFromString(await zip.file(slidePath).async('string'), 'application/xml');
-      const shapes = Array.from(xml.getElementsByTagNameNS(nsP, 'sp'));
-      const bgStyle = state.activeRepoThumb
-        ? `background-image:url('${esc(state.activeRepoThumb)}');background-size:cover;background-position:center;`
-        : 'background:#ffffff;';
+      // Parse theme colors (schemeClr -> hex) so sidebar/accent fills & text colors render accurately
+      const themeColors = {
+        dk1: '000000', lt1: 'FFFFFF', dk2: '1F2937', lt2: 'F3F4F6',
+        tx1: '0F172A', bg1: 'FFFFFF', tx2: '334155', bg2: 'F1F5F9',
+        accent1: '1D4ED8', accent2: '2563EB', accent3: '3B82F6',
+        accent4: '60A5FA', accent5: '93C5FD', accent6: 'DBEAFE'
+      };
+      try {
+        const tEntry = zip.file('ppt/theme/theme1.xml');
+        if (tEntry) {
+          const tXml = new DOMParser().parseFromString(await tEntry.async('string'), 'application/xml');
+          const clrScheme = tXml.getElementsByTagNameNS(nsA, 'clrScheme')[0];
+          if (clrScheme) {
+            Array.from(clrScheme.children).forEach((el) => {
+              const srgb = el.getElementsByTagNameNS(nsA, 'srgbClr')[0];
+              const sys = el.getElementsByTagNameNS(nsA, 'sysClr')[0];
+              const hex = srgb ? srgb.getAttribute('val') : (sys ? sys.getAttribute('lastClr') : null);
+              if (hex) themeColors[el.localName] = hex;
+            });
+            themeColors.tx1 = themeColors.dk1;
+            themeColors.bg1 = themeColors.lt1;
+            themeColors.tx2 = themeColors.dk2;
+            themeColors.bg2 = themeColors.lt2;
+          }
+        }
+      } catch (_) {}
+
+      const resolveColor = (container) => {
+        if (!container) return null;
+        const srgb = container.getElementsByTagNameNS(nsA, 'srgbClr')[0];
+        if (srgb && srgb.getAttribute('val')) return '#' + srgb.getAttribute('val');
+        const sch = container.getElementsByTagNameNS(nsA, 'schemeClr')[0];
+        if (sch) {
+          const key = sch.getAttribute('val');
+          if (themeColors[key]) return '#' + themeColors[key];
+        }
+        return null;
+      };
+
+      const loadRelImages = async (rp, baseDir) => {
+        const map = {};
+        if (!zip.file(rp)) return map;
+        try {
+          const relXml = new DOMParser().parseFromString(await zip.file(rp).async('string'), 'application/xml');
+          const rels = Array.from(relXml.getElementsByTagName('Relationship'));
+          for (const rel of rels) {
+            const type = rel.getAttribute('Type') || '';
+            if (!type.includes('/image')) continue;
+            const id = rel.getAttribute('Id');
+            let target = rel.getAttribute('Target') || '';
+            if (target.startsWith('../')) {
+              target = 'ppt/' + target.replace(/^(\.\.\/)+/, '');
+            } else if (!target.startsWith('ppt/')) {
+              target = baseDir + target.replace(/^\//, '');
+            }
+            const entry = zip.file(target);
+            if (!entry) continue;
+            const ext = target.split('.').pop().toLowerCase();
+            const mime = ext === 'png' ? 'image/png' : ext === 'svg' ? 'image/svg+xml' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : 'image/jpeg';
+            const b64 = await entry.async('base64');
+            map[id] = `data:${mime};base64,${b64}`;
+          }
+        } catch (_) {}
+        return map;
+      };
 
       const applyRules = (text) => {
         let out = text;
@@ -563,55 +1638,320 @@
         return out;
       };
 
-      let layers = '';
-      shapes.forEach((sp) => {
-        const xfrm = sp.getElementsByTagNameNS(nsA, 'xfrm')[0];
-        if (!xfrm) return;
-        const off = xfrm.getElementsByTagNameNS(nsA, 'off')[0];
-        const ext = xfrm.getElementsByTagNameNS(nsA, 'ext')[0];
-        if (!off || !ext) return;
-        const x = (parseInt(off.getAttribute('x'), 10) / slideW) * 100;
-        const y = (parseInt(off.getAttribute('y'), 10) / slideH) * 100;
-        const w = (parseInt(ext.getAttribute('cx'), 10) / slideW) * 100;
-        const h = (parseInt(ext.getAttribute('cy'), 10) / slideH) * 100;
+      // Accurate pt -> px conversion for 794px A4 preview width
+      const slideWidthPt = slideW / 12700;
+      const ptToPx = 794 / slideWidthPt;
 
-        // Solid background fill if no preview image overlay
-        let fillCss = '';
-        if (!state.activeRepoThumb) {
-          const spPr = sp.getElementsByTagNameNS(nsP, 'spPr')[0];
-          const solid = spPr && spPr.getElementsByTagNameNS(nsA, 'srgbClr')[0];
-          if (solid) fillCss = `background:#${solid.getAttribute('val')};`;
+      const buildNodeHtml = (node, imgMap, parentOffset = null) => {
+        const tag = node.localName;
+        if (tag === 'pic') {
+          const xfrm = node.getElementsByTagNameNS(nsA, 'xfrm')[0];
+          const blip = node.getElementsByTagNameNS(nsA, 'blip')[0];
+          if (!xfrm || !blip) return '';
+          const off = xfrm.getElementsByTagNameNS(nsA, 'off')[0];
+          const ext = xfrm.getElementsByTagNameNS(nsA, 'ext')[0];
+          const rid = blip.getAttributeNS(nsR, 'embed') || blip.getAttribute('r:embed');
+          if (!off || !ext || !rid || !imgMap[rid]) return '';
+          const ox = parseInt(off.getAttribute('x'), 10);
+          const oy = parseInt(off.getAttribute('y'), 10);
+          const cx = parseInt(ext.getAttribute('cx'), 10);
+          const cy = parseInt(ext.getAttribute('cy'), 10);
+          const x = (ox / slideW) * 100;
+          const y = (oy / slideH) * 100;
+          const w = (cx / slideW) * 100;
+          const h = (cy / slideH) * 100;
+          const geom = node.getElementsByTagNameNS(nsA, 'prstGeom')[0];
+          const prst = geom ? geom.getAttribute('prst') : '';
+          const radius = prst === 'ellipse' ? 'border-radius:9999px;' : prst === 'roundRect' ? 'border-radius:10px;' : '';
+          return `<img src="${imgMap[rid]}" alt="" style="position:absolute;left:${x}%;top:${y}%;width:${w}%;height:${h}%;object-fit:cover;${radius}pointer-events:none;" />`;
         }
 
-        const paras = Array.from(sp.getElementsByTagNameNS(nsA, 'p'));
-        const content = paras.map((p) => {
-          const runs = Array.from(p.getElementsByTagNameNS(nsA, 't'));
-          const rawText = runs.map((n) => n.textContent || '').join('');
-          if (!rawText.trim()) return '';
-          const rPr = p.getElementsByTagNameNS(nsA, 'rPr')[0];
-          const szAttr = rPr && rPr.getAttribute('sz');
-          const px = szAttr ? Math.max(8, Math.round(parseInt(szAttr, 10) / 100 * 1.15)) : 12;
-          const bold = rPr && rPr.getAttribute('b') === '1' ? 'font-weight:700;' : '';
-          const clrEl = rPr && rPr.getElementsByTagNameNS(nsA, 'srgbClr')[0];
-          const clr = clrEl ? `color:#${clrEl.getAttribute('val')};` : 'color:#0f172a;';
-          return `<div style="font-size:${px}px;line-height:1.35;${bold}${clr}">${nl(applyRules(rawText))}</div>`;
-        }).join('');
+        if (tag === 'sp') {
+          const spPr = node.getElementsByTagNameNS(nsP, 'spPr')[0];
+          const xfrm = spPr && spPr.getElementsByTagNameNS(nsA, 'xfrm')[0];
+          if (!xfrm) return '';
+          const off = xfrm.getElementsByTagNameNS(nsA, 'off')[0];
+          const ext = xfrm.getElementsByTagNameNS(nsA, 'ext')[0];
+          if (!off || !ext) return '';
+          const x = (parseInt(off.getAttribute('x'), 10) / slideW) * 100;
+          const y = (parseInt(off.getAttribute('y'), 10) / slideH) * 100;
+          const w = (parseInt(ext.getAttribute('cx'), 10) / slideW) * 100;
+          const h = (parseInt(ext.getAttribute('cy'), 10) / slideH) * 100;
 
-        if (content || fillCss) {
-          layers += `<div style="position:absolute;left:${x}%;top:${y}%;width:${w}%;height:${h}%;${fillCss}overflow:hidden;box-sizing:border-box;">${content}</div>`;
+          const geom = spPr && spPr.getElementsByTagNameNS(nsA, 'prstGeom')[0];
+          const prst = geom ? geom.getAttribute('prst') : '';
+          const radius = prst === 'ellipse' ? 'border-radius:9999px;' : prst === 'roundRect' ? 'border-radius:8px;' : '';
+
+          let fillCss = '';
+          const solidFill = Array.from(spPr.children).find((c) => c.localName === 'solidFill');
+          if (solidFill) {
+            const fc = resolveColor(solidFill);
+            if (fc) fillCss = `background:${fc};`;
+          }
+
+          let borderCss = '';
+          const ln = Array.from(spPr.children).find((c) => c.localName === 'ln');
+          if (ln) {
+            const lc = resolveColor(Array.from(ln.children).find((c) => c.localName === 'solidFill'));
+            const lw = Math.max(1, Math.round((parseInt(ln.getAttribute('w') || '12700', 10)) / 12700));
+            if (lc) borderCss = `border:${lw}px solid ${lc};`;
+          }
+
+          const txBody = node.getElementsByTagNameNS(nsP, 'txBody')[0];
+          let content = '';
+          if (txBody) {
+            const paras = Array.from(txBody.getElementsByTagNameNS(nsA, 'p'));
+            content = paras.map((p) => {
+              const pPr = p.getElementsByTagNameNS(nsA, 'pPr')[0];
+              const algn = pPr ? pPr.getAttribute('algn') : '';
+              const alignCss = algn === 'ctr' ? 'text-align:center;' : algn === 'r' ? 'text-align:right;' : algn === 'just' ? 'text-align:justify;' : '';
+              const runs = Array.from(p.getElementsByTagNameNS(nsA, 't'));
+              const rawText = runs.map((n) => n.textContent || '').join('');
+              if (!rawText.trim()) return '<div style="height:0.3em;"></div>';
+              const rPr = p.getElementsByTagNameNS(nsA, 'rPr')[0];
+              const szAttr = rPr && rPr.getAttribute('sz');
+              const pt = szAttr ? parseInt(szAttr, 10) / 100 : 11;
+              const px = Math.max(7, Math.round(pt * ptToPx * 0.94));
+              const bold = rPr && rPr.getAttribute('b') === '1' ? 'font-weight:700;' : '';
+              const italic = rPr && rPr.getAttribute('i') === '1' ? 'font-style:italic;' : '';
+              const clr = resolveColor(rPr && Array.from(rPr.children).find((c) => c.localName === 'solidFill')) || '#0f172a';
+              return `<div style="font-size:${px}px;line-height:1.22;${bold}${italic}color:${clr};${alignCss}word-break:break-word;">${nl(applyRules(rawText))}</div>`;
+            }).join('');
+          }
+
+          if (!content && !fillCss && !borderCss) return '';
+          return `<div style="position:absolute;left:${x}%;top:${y}%;width:${w}%;min-height:${h}%;${fillCss}${borderCss}${radius}overflow:visible;box-sizing:border-box;">${content}</div>`;
         }
+
+        if (tag === 'grpSp') {
+          return Array.from(node.children).map((ch) => buildNodeHtml(ch, imgMap, parentOffset)).join('');
+        }
+        return '';
+      };
+
+      const renderLayerXml = async (xmlPath, relsP, baseDir) => {
+        if (!zip.file(xmlPath)) return '';
+        const doc = new DOMParser().parseFromString(await zip.file(xmlPath).async('string'), 'application/xml');
+        const tree = doc.getElementsByTagNameNS(nsP, 'spTree')[0];
+        if (!tree) return '';
+        const imgs = await loadRelImages(relsP, baseDir);
+        return Array.from(tree.children).map((ch) => buildNodeHtml(ch, imgs)).join('');
+      };
+
+      // Render Slide Layout & Slide Master layers behind main slide for backgrounds/sidebars
+      let bgLayers = '';
+      try {
+        const sRelDoc = zip.file(relsPath) ? new DOMParser().parseFromString(await zip.file(relsPath).async('string'), 'application/xml') : null;
+        if (sRelDoc) {
+          const layoutRel = Array.from(sRelDoc.getElementsByTagName('Relationship')).find((r) => (r.getAttribute('Type') || '').includes('/slideLayout'));
+          if (layoutRel) {
+            const layoutPath = 'ppt/' + (layoutRel.getAttribute('Target') || '').replace(/^(\.\.\/)+/, '');
+            const layoutFile = layoutPath.split('/').pop();
+            bgLayers += await renderLayerXml(layoutPath, `ppt/slideLayouts/_rels/${layoutFile}.rels`, 'ppt/slideLayouts/');
+          }
+        }
+      } catch (_) {}
+
+      const slideImgMap = await loadRelImages(relsPath, 'ppt/slides/');
+      const xml = new DOMParser().parseFromString(await zip.file(slidePath).async('string'), 'application/xml');
+      const spTree = xml.getElementsByTagNameNS(nsP, 'spTree')[0];
+      if (!spTree) {
+        sheet.innerHTML = '<div class="p-8 text-center text-slate-400 text-sm">No previewable shapes found on this slide.</div>';
+        return;
+      }
+
+      // Slide background (solid fill, schemeClr, or image)
+      let bgStyle = 'background:#ffffff;';
+      const bgEl = xml.getElementsByTagNameNS(nsP, 'bg')[0];
+      if (bgEl) {
+        const bgBlip = bgEl.getElementsByTagNameNS(nsA, 'blip')[0];
+        const bgSolid = bgEl.getElementsByTagNameNS(nsA, 'solidFill')[0];
+        if (bgBlip) {
+          const rid = bgBlip.getAttributeNS(nsR, 'embed') || bgBlip.getAttribute('r:embed');
+          if (rid && slideImgMap[rid]) {
+            bgStyle = `background-image:url('${slideImgMap[rid]}');background-size:100% 100%;background-repeat:no-repeat;`;
+          }
+        } else if (bgSolid) {
+          const bc = resolveColor(bgSolid);
+          if (bc) bgStyle = `background:${bc};`;
+        }
+      } else if (state.activeRepoThumb) {
+        bgStyle = `background-image:url('${esc(state.activeRepoThumb)}');background-size:cover;background-position:center;`;
+      }
+
+      const fgLayers = Array.from(spTree.children).map((ch) => buildNodeHtml(ch, slideImgMap)).join('');
+      const heightMm = Math.round((210 * slideH) / slideW);
+
+      let slideSwitcher = '';
+      if (state.slides.length > 1) {
+        slideSwitcher = `<div style="position:sticky;top:6px;z-index:20;display:flex;gap:6px;justify-content:center;padding:6px 0;" class="no-print">` +
+          state.slides.map((_, i) => `<button type="button" data-sidx="${i}" style="padding:3px 10px;border-radius:9999px;font-size:11px;font-weight:700;border:1px solid #cbd5e1;background:${i === slideIdx ? '#1d4ed8' : '#fff'};color:${i === slideIdx ? '#fff' : '#334155'};">Slide ${i + 1}</button>`).join('') +
+          `</div>`;
+      }
+
+      sheet.style.minHeight = `${heightMm}mm`;
+      sheet.innerHTML = `${slideSwitcher}<div style="position:relative;width:210mm;height:${heightMm}mm;${bgStyle}overflow:hidden;">${bgLayers}${fgLayers}</div>`;
+
+      sheet.querySelectorAll('[data-sidx]').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.activeSlideIdx = parseInt(b.getAttribute('data-sidx'), 10) || 0;
+          renderPptxLivePreview(sheet);
+        });
       });
 
-      sheet.innerHTML = `<div style="position:relative;width:210mm;height:297mm;${bgStyle}">${layers}</div>`;
       applyZoom();
     }
 
+    async function captureSheetCanvas() {
+      const sheet = $('cvPreviewSheet');
+      if (!window.html2canvas) {
+        throw new Error('html2canvas not loaded');
+      }
+      // Clone off-screen without transform so it always renders crisp and never blank
+      const clone = sheet.cloneNode(true);
+      clone.style.position = 'fixed';
+      clone.style.left = '-9999px';
+      clone.style.top = '0';
+      clone.style.transform = 'none';
+      clone.style.width = '794px';
+      clone.style.minHeight = '1123px';
+      clone.style.background = '#ffffff';
+      clone.style.zIndex = '-1';
+      clone.querySelectorAll('.no-print').forEach((el) => el.remove());
+      document.body.appendChild(clone);
+      try {
+        await new Promise((r) => setTimeout(r, 80));
+        const canvas = await window.html2canvas(clone, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+          width: 794,
+          windowWidth: 794,
+          logging: false
+        });
+        return canvas;
+      } finally {
+        clone.remove();
+      }
+    }
+
+    async function buildPdfBlob() {
+      if (!window.jspdf) throw new Error('jsPDF not loaded');
+      const canvas = await captureSheetCanvas();
+      const imgData = canvas.toDataURL('image/jpeg', 0.94);
+      const { jsPDF } = window.jspdf;
+      const pdfW = 210;
+      const pdfH = Math.max(297, Math.round((pdfW * canvas.height) / canvas.width));
+      const pdf = new jsPDF({
+        orientation: pdfH > pdfW ? 'portrait' : 'landscape',
+        unit: 'mm',
+        format: [pdfW, pdfH]
+      });
+      pdf.addImage(imgData, 'JPEG', 0, 0, pdfW, pdfH);
+      return { pdf, imgData };
+    }
+
+    async function refreshPdfPreview() {
+      const status = $('pdfStatusMsg');
+      const img = $('pdfPreviewImg');
+      status.classList.remove('hidden');
+      status.textContent = 'Rendering PDF page preview...';
+      img.classList.add('hidden');
+      try {
+        const canvas = await captureSheetCanvas();
+        img.src = canvas.toDataURL('image/jpeg', 0.92);
+        img.classList.remove('hidden');
+        status.classList.add('hidden');
+      } catch (err) {
+        console.error(err);
+        status.textContent = 'Could not render PDF snapshot here. Click "Download .pdf" to save directly.';
+      }
+    }
+
+    function setPreviewMode(mode) {
+      state.previewMode = mode;
+      const isPdf = mode === 'pdf';
+      $('btnModeLive').className = isPdf
+        ? 'px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-900 transition'
+        : 'px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-sm transition';
+      $('btnModePdf').className = isPdf
+        ? 'px-2.5 py-1 rounded-md bg-blue-600 text-white shadow-sm transition'
+        : 'px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-900 transition';
+      $('btnRefreshPdf').classList.toggle('hidden', !isPdf);
+      $('previewViewport').classList.toggle('hidden', isPdf);
+      $('pdfViewport').classList.toggle('hidden', !isPdf);
+      if (isPdf) refreshPdfPreview();
+    }
+
+    $('btnModeLive').addEventListener('click', () => setPreviewMode('live'));
+    $('btnModePdf').addEventListener('click', () => setPreviewMode('pdf'));
+    $('btnRefreshPdf').addEventListener('click', refreshPdfPreview);
+    $('btnPdfViewerDownload').addEventListener('click', () => $('btnPrintPdf').click());
+    async function exportPreviewAsPptx() {
+      if ((state.templateId.startsWith('repo:') || state.templateId.startsWith('local:')) && state.pptxZip) {
+        $('btnDownloadPptx').click();
+        return;
+      }
+      const fileName = `${(state.data.full_name || 'CV').trim().replace(/\s+/g, '_')}_${state.templateId}.pptx`;
+      try {
+        toast('Building A4 PowerPoint (.pptx)...');
+        const canvas = await captureSheetCanvas();
+        const dataUrl = canvas.toDataURL('image/png');
+
+        // Primary: PptxGenJS (100% Microsoft PowerPoint / Google Slides / Keynote compatible)
+        if (typeof window.PptxGenJS === 'function') {
+          const pptx = new window.PptxGenJS();
+          pptx.defineLayout({ name: 'A4_PORTRAIT', width: 8.2677, height: 11.6929 });
+          pptx.layout = 'A4_PORTRAIT';
+          pptx.author = 'CV Service';
+          pptx.title = state.data.full_name || 'CV';
+          const slide = pptx.addSlide();
+          slide.addImage({ data: dataUrl, x: 0, y: 0, w: 8.2677, h: 11.6929 });
+          await pptx.writeFile({ fileName });
+          toast('Downloaded A4 .pptx!');
+          return;
+        }
+
+        throw new Error('PptxGenJS failed to load');
+      } catch (err) {
+        console.error(err);
+        toast('Could not export .pptx — please check internet connection and retry.', false);
+      }
+    }
+
+    $('btnPreviewDlPdf').addEventListener('click', () => $('btnPrintPdf').click());
+    $('btnPreviewDlPptx').addEventListener('click', exportPreviewAsPptx);
+    $('btnPdfViewerPptx').addEventListener('click', exportPreviewAsPptx);
+
+
+    const A4_PX_W = 793.700787;
+    const A4_PX_H = 1122.519685;
     function applyZoom() {
       const z = Number($('zoomRange').value);
+      const s = z / 100;
       $('zoomLabel').textContent = z + '%';
-      $('cvPreviewSheet').style.transform = `scale(${z / 100})`;
+      const sheet = $('cvPreviewSheet');
+      const frame = $('a4ScaleFrame');
+      sheet.style.transform = `scale(${s})`;
+      if (frame) {
+        frame.style.width = Math.round(A4_PX_W * s) + 'px';
+        frame.style.height = Math.round(A4_PX_H * s) + 'px';
+      }
+    }
+    function fitA4Zoom() {
+      const vp = $('previewViewport');
+      if (!vp) return;
+      const availW = Math.max(280, vp.clientWidth - 36);
+      const fitPct = Math.max(35, Math.min(100, Math.floor((availW / A4_PX_W) * 100)));
+      $('zoomRange').value = String(fitPct);
+      applyZoom();
     }
     $('zoomRange').addEventListener('input', applyZoom);
+    $('btnFitA4').addEventListener('click', fitA4Zoom);
+    window.addEventListener('resize', () => {
+      if ($('previewViewport') && !$('previewViewport').classList.contains('hidden')) applyZoom();
+    });
+    setTimeout(fitA4Zoom, 60);
 
     function cleanLabel(s) {
       return String(s || '')
@@ -821,8 +2161,19 @@
       toast('Loaded sample CV.');
     });
 
-    $('btnPrintPdf').addEventListener('click', () => window.print());
+    $('btnPrintPdf').addEventListener('click', async () => {
+      try {
+        toast('Preparing PDF download...');
+        const { pdf } = await buildPdfBlob();
+        const fileName = `${(state.data.full_name || 'CV').trim().replace(/\s+/g, '_')}_CV.pdf`;
+        pdf.save(fileName);
+        toast(`Saved ${fileName}!`);
+      } catch (_) {
+        window.print();
+      }
+    });
     $('btnQuickDownloadPptx').addEventListener('click', () => $('btnDownloadPptx').click());
+    $('btnChangeTemplate').addEventListener('click', () => $('pptxFileInput').click());
 
     $('cvPhotoInput').addEventListener('change', (e) => {
       const file = e.target.files[0];
