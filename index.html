@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CV Service — Web CV Builder & PPTX Auto-Fill</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', 'Noto Sans Khmer', sans-serif; background: #f1f5f9; color: #0f172a; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 2px 10px -4px rgba(15,23,42,.08); }
+    .tab-on { background: #1d4ed8; color: #fff; }
+    .a4-sheet { width: 210mm; min-height: 297mm; background: #fff; box-shadow: 0 12px 30px -10px rgba(15,23,42,.22); transform-origin: top center; overflow: hidden; }
+    @media print {
+      body * { visibility: hidden !important; }
+      #cvPreviewSheet, #cvPreviewSheet * { visibility: visible !important; }
+      #cvPreviewSheet { position: fixed !important; left: 0 !important; top: 0 !important; width: 210mm !important; min-height: 297mm !important; margin: 0 !important; box-shadow: none !important; transform: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Navbar -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="file-text" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="font-bold text-slate-900 text-sm sm:text-base truncate" data-t="brand">CV Service Studio</div>
+          <div class="text-[11px] text-slate-500 truncate" data-t="tagline">Web CV Builder &amp; PowerPoint (.pptx) Auto-Fill</div>
+        </div>
+      </div>
+
+      <nav class="hidden md:flex items-center bg-slate-100 p-1 rounded-xl gap-1">
+        <button type="button" data-tab="builder" class="nav-tab tab-on px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="layout-template" class="w-3.5 h-3.5"></i><span data-t="tabBuilder">CV Builder</span>
+        </button>
+        <button type="button" data-tab="pptx" class="nav-tab text-slate-600 hover:text-slate-900 px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="presentation" class="w-3.5 h-3.5"></i><span data-t="tabPptx">PPTX Auto-Fill</span>
+        </button>
+        <button type="button" data-tab="tags" class="nav-tab text-slate-600 hover:text-slate-900 px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="tags" class="w-3.5 h-3.5"></i><span data-t="tabTags">Tags Guide</span>
+        </button>
+      </nav>
+
+      <button type="button" id="langBtn" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 shrink-0">
+        <i data-lucide="languages" class="w-3.5 h-3.5 text-blue-600"></i><span id="langText">ខ្មែរ</span>
+      </button>
+    </div>
+
+    <div class="md:hidden flex border-t border-slate-100 bg-slate-50 px-3 py-1.5 gap-1.5">
+      <button type="button" data-tab="builder" class="nav-tab tab-on flex-1 py-1.5 rounded-lg text-xs font-semibold" data-t="tabBuilder">CV Builder</button>
+      <button type="button" data-tab="pptx" class="nav-tab text-slate-600 flex-1 py-1.5 rounded-lg text-xs font-semibold" data-t="tabPptx">PPTX Auto-Fill</button>
+      <button type="button" data-tab="tags" class="nav-tab text-slate-600 flex-1 py-1.5 rounded-lg text-xs font-semibold" data-t="tabTags">Tags</button>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+    <!-- ================= VIEW 1: WEB CV BUILDER ================= -->
+    <section id="view-builder" class="space-y-5">
+      <!-- Template Gallery Bar -->
+      <div class="card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-4 h-4 text-blue-600"></i>
+            <span data-t="pickTemplate">Choose CV Template</span>
+          </h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btnLoadSample" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition" data-t="loadSample">Load Sample CV</button>
+            <button type="button" id="btnPrintPdf" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="printer" class="w-3.5 h-3.5"></i><span data-t="printPdf">Print / Save PDF</span>
+            </button>
+          </div>
+        </div>
+        <div id="templateGallery" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+      </div>
+
+      <!-- Builder Split Layout -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <!-- Left: Telegram Paste + 9-Section Form -->
+        <div class="xl:col-span-5 space-y-4">
+          <div class="card p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="clipboard-paste" class="w-3.5 h-3.5 text-blue-600"></i>
+                <span data-t="quickPaste">Quick Auto-Fill from Telegram</span>
+              </label>
+              <button type="button" id="btnParseToForm" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold" data-t="applyText">Fill Form</button>
+            </div>
+            <textarea id="tgQuickInput" rows="4" class="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs font-mono outline-none focus:border-blue-500" placeholder="Paste Telegram client message here (English or Khmer)..."></textarea>
+          </div>
+
+          <div class="card p-4 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-800" data-t="clientForm">Client CV Information</h3>
+              <label class="cursor-pointer text-[11px] font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg flex items-center gap-1">
+                <i data-lucide="camera" class="w-3 h-3"></i><span data-t="uploadPhoto">Photo</span>
+                <input type="file" id="cvPhotoInput" accept="image/*" class="hidden" />
+              </label>
+            </div>
+            <div id="cvFormFields" class="space-y-3 text-xs"></div>
+          </div>
+        </div>
+
+        <!-- Right: Live A4 Preview -->
+        <div class="xl:col-span-7 card p-4 flex flex-col items-center gap-3 overflow-hidden">
+          <div class="w-full flex items-center justify-between text-xs text-slate-500">
+            <span class="font-semibold text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="eye" class="w-3.5 h-3.5 text-blue-600"></i><span data-t="livePreview">Live A4 Preview</span>
+            </span>
+            <div class="flex items-center gap-2">
+              <label for="zoomRange" class="text-[11px]" data-t="zoom">Zoom</label>
+              <input id="zoomRange" type="range" min="40" max="100" value="68" class="w-24 accent-blue-600" />
+              <span id="zoomLabel" class="text-[11px] font-mono w-8">68%</span>
+            </div>
+          </div>
+          <div id="previewViewport" class="w-full overflow-auto bg-slate-200/70 rounded-xl p-4 flex justify-center min-h-[540px]">
+            <div id="cvPreviewSheet" class="a4-sheet"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 2: PPTX AUTO-FILL ================= -->
+    <section id="view-pptx" class="hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-5 card p-5 space-y-4">
+          <h2 class="text-sm sm:text-base font-bold text-slate-900" data-t="pptxUploadTitle">1. Upload PowerPoint Template (.pptx)</h2>
+          <div id="pptxDrop" class="border-2 border-dashed border-slate-300 hover:border-blue-400 rounded-xl p-6 text-center cursor-pointer transition space-y-1.5">
+            <input type="file" id="pptxFileInput" accept=".pptx" class="hidden" />
+            <i data-lucide="upload-cloud" class="w-7 h-7 text-blue-600 mx-auto"></i>
+            <p class="text-xs font-semibold text-slate-700" data-t="pptxDropText">Click or drop your .pptx template here</p>
+            <p class="text-[11px] text-slate-400">Processed privately in your browser</p>
+          </div>
+          <div id="pptxMeta" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1">
+            <div class="font-bold text-slate-800 truncate" id="pptxName"></div>
+            <div class="text-slate-500" id="pptxStats"></div>
+          </div>
+          <p class="text-[11px] text-slate-500" data-t="pptxNote">Uses the client info already filled in the CV Builder tab — edit fields there or paste Telegram text to update both at once.</p>
+        </div>
+
+        <div class="lg:col-span-7 card p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm sm:text-base font-bold text-slate-900" data-t="pptxMapTitle">2. Map Template Tags &amp; Download</h2>
+            <button type="button" id="btnAddRule" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold" data-t="addRule">+ Add Rule</button>
+          </div>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left text-xs min-w-[500px]">
+              <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] border-b border-slate-200">
+                <tr>
+                  <th class="px-3 py-2">Find in .pptx</th>
+                  <th class="px-3 py-2">CV Field</th>
+                  <th class="px-3 py-2">Value</th>
+                  <th class="px-2 py-2 w-10"></th>
+                </tr>
+              </thead>
+              <tbody id="pptxRulesBody" class="divide-y divide-slate-100">
+                <tr><td colspan="4" class="px-4 py-6 text-center text-slate-400">Upload a .pptx template to detect {{TAGS}} and slide text.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="flex justify-end">
+            <button type="button" id="btnDownloadPptx" disabled class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white text-xs sm:text-sm font-bold flex items-center gap-2 transition">
+              <i data-lucide="file-down" class="w-4 h-4"></i><span data-t="downloadPptx">Fill &amp; Download .pptx</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 3: TAGS GUIDE ================= -->
+    <section id="view-tags" class="hidden card p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-slate-900" data-t="tagsTitle">Standard {{TAG}} Placeholders</h2>
+          <p class="text-xs text-slate-500" data-t="tagsDesc">Click any tag to copy it into your PowerPoint (.pptx) CV templates.</p>
+        </div>
+      </div>
+      <div id="tagsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+    </section>
+  </main>
+
+  <div id="toastBox" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    const I18N = {
+      en: {
+        brand: 'CV Service Studio', tagline: 'Web CV Builder & PowerPoint (.pptx) Auto-Fill',
+        tabBuilder: 'CV Builder', tabPptx: 'PPTX Auto-Fill', tabTags: 'Tags Guide',
+        pickTemplate: 'Choose CV Template', loadSample: 'Load Sample CV', printPdf: 'Print / Save PDF',
+        quickPaste: 'Quick Auto-Fill from Telegram', applyText: 'Fill Form', clientForm: 'Client CV Information',
+        uploadPhoto: 'Photo', livePreview: 'Live A4 Preview', zoom: 'Zoom',
+        pptxUploadTitle: '1. Upload PowerPoint Template (.pptx)', pptxDropText: 'Click or drop your .pptx template here',
+        pptxNote: 'Uses the client info from the CV Builder tab — edit fields there or paste Telegram text.',
+        pptxMapTitle: '2. Map Template Tags & Download', addRule: '+ Add Rule', downloadPptx: 'Fill & Download .pptx',
+        tagsTitle: 'Standard {{TAG}} Placeholders', tagsDesc: 'Click any tag to copy it into your PowerPoint (.pptx) CV templates.'
+      },
+      km: {
+        brand: 'CV Service Studio', tagline: 'បង្កើត CV លើវេបសាយ និងបំពេញ .pptx ស្វ័យប្រវត្តិ',
+        tabBuilder: 'បង្កើត CV', tabPptx: 'បំពេញ .pptx', tabTags: 'បញ្ជី Tag',
+        pickTemplate: 'ជ្រើសរើសទម្រង់ CV', loadSample: 'ទាញ CV គំរូ', printPdf: 'បោះពុម្ព / រក្សាទុក PDF',
+        quickPaste: 'បិទភ្ជាប់ព័ត៌មានពី Telegram', applyText: 'បំពេញទម្រង់', clientForm: 'ព័ត៌មានអតិថិជន',
+        uploadPhoto: 'រូបថត', livePreview: 'មើលគំរូ A4 ផ្ទាល់', zoom: 'ពង្រីក',
+        pptxUploadTitle: '1. បញ្ចូលទម្រង់ PowerPoint (.pptx)', pptxDropText: 'ចុច ឬទម្លាក់ឯកសារ .pptx ទីនេះ',
+        pptxNote: 'ប្រើទិន្នន័យពីផ្ទាំង បង្កើត CV ដោយស្វ័យប្រវត្តិ។',
+        pptxMapTitle: '2. ផ្គូផ្គង Tag និងទាញយក', addRule: '+ បន្ថែមជួរ', downloadPptx: 'បំពេញ & ទាញយក .pptx',
+        tagsTitle: 'បញ្ជី {{TAG}} ស្តង់ដារ', tagsDesc: 'ចុចលើ Tag ណាមួយដើម្បីចម្លងដាក់ក្នុង PowerPoint (.pptx)។'
+      }
+    };
+
+    const TEMPLATES = [
+      { id: 'ocean', name: 'Ocean Blue', color: '#1d4ed8', accent: '#dbeafe', desc: 'Clean modern sidebar' },
+      { id: 'navy', name: 'Executive Navy', color: '#0f172a', accent: '#e2e8f0', desc: 'Bold header classic' },
+      { id: 'teal', name: 'Fresh Teal', color: '#0f766e', accent: '#ccfbf1', desc: 'Fresh graduate layout' },
+      { id: 'slate', name: 'Minimal Slate', color: '#334155', accent: '#f1f5f9', desc: 'Single-column minimalist' }
+    ];
+
+    const FIELDS = [
+      { key: 'full_name', label: 'Full Name', tag: '{{FULL_NAME}}', section: 'Personal' },
+      { key: 'position', label: 'Position / Apply For', tag: '{{POSITION}}', section: 'Personal' },
+      { key: 'phone', label: 'Phone / Telegram', tag: '{{PHONE}}', section: 'Personal' },
+      { key: 'email', label: 'Email', tag: '{{EMAIL}}', section: 'Personal' },
+      { key: 'address', label: 'Address', tag: '{{ADDRESS}}', section: 'Personal' },
+      { key: 'dob', label: 'Date of Birth', tag: '{{DOB}}', section: 'Personal' },
+      { key: 'gender', label: 'Gender', tag: '{{GENDER}}', section: 'Personal' },
+      { key: 'nationality', label: 'Nationality', tag: '{{NATIONALITY}}', section: 'Personal' },
+      { key: 'objective', label: 'Profile / Objective', tag: '{{OBJECTIVE}}', multi: true, section: 'Profile' },
+      { key: 'experience1', label: 'Work Experience 1', tag: '{{EXPERIENCE_1}}', multi: true, section: 'Experience' },
+      { key: 'experience2', label: 'Work Experience 2', tag: '{{EXPERIENCE_2}}', multi: true, section: 'Experience' },
+      { key: 'education', label: 'Education', tag: '{{EDUCATION}}', multi: true, section: 'Education' },
+      { key: 'skills', label: 'Computer Skills', tag: '{{SKILLS}}', multi: true, section: 'Skills' },
+      { key: 'languages', label: 'Languages', tag: '{{LANGUAGES}}', section: 'Skills' },
+      { key: 'volunteer', label: 'Volunteer Work', tag: '{{VOLUNTEER}}', multi: true, section: 'Extra' },
+      { key: 'hobbies', label: 'Hobbies', tag: '{{HOBBIES}}', section: 'Extra' },
+      { key: 'references', label: 'References', tag: '{{REFERENCES}}', multi: true, section: 'References' }
+    ];
+
+    const SAMPLE_DATA = {
+      full_name: 'Sokha Dara',
+      position: 'Sales Executive',
+      phone: '012 345 678',
+      email: 'sokha.dara@gmail.com',
+      address: 'Toul Kork, Phnom Penh',
+      dob: '15 May 2001',
+      gender: 'Male',
+      nationality: 'Cambodian',
+      objective: 'Detail-oriented Business Management graduate eager to contribute sales growth, customer service excellence, and strong bilingual communication skills.',
+      experience1: 'Sales Representative — Angkor Mart Co., Ltd. (2024 – Present)\nManaged 40+ retail accounts, prepared weekly Excel sales reports, and exceeded monthly targets by 15%.',
+      experience2: 'Customer Service Intern — Mekong Retail Group (2023 – 2024)\nHandled client inquiries on Telegram, assisted walk-in customers, and tracked store inventory.',
+      education: 'Bachelor of Business Management\nNational University of Management (2020 – 2024)',
+      skills: 'MS Word, Excel, PowerPoint, Canva, Google Workspace',
+      languages: 'Khmer (Native), English (Upper-Intermediate)',
+      volunteer: 'University Business Club — Event Coordinator (2022 – 2023)',
+      hobbies: 'Reading, Football, Graphic Design',
+      references: 'Mr. Chan Vibol — Sales Manager, Angkor Mart — Tel: 011 222 333\nMrs. Leakhena Pov — Lecturer, NUM — Tel: 092 444 555'
+    };
+
+    const state = {
+      lang: 'en',
+      templateId: 'ocean',
+      photoUrl: '',
+      data: { ...SAMPLE_DATA },
+      pptxZip: null,
+      pptxName: '',
+      slides: [],
+      rules: []
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const nl = (s) => esc(s).replace(/\n/g, '<br/>');
+
+    function toast(msg, ok = true) {
+      const d = document.createElement('div');
+      d.className = `pointer-events-auto px-4 py-2 rounded-xl text-xs font-semibold shadow-lg text-white ${ok ? 'bg-slate-900' : 'bg-red-600'}`;
+      d.textContent = msg;
+      $('toastBox').appendChild(d);
+      setTimeout(() => d.remove(), 2600);
+    }
+
+    function applyLang() {
+      const dict = I18N[state.lang];
+      document.querySelectorAll('[data-t]').forEach((el) => {
+        const k = el.getAttribute('data-t');
+        if (dict[k]) el.textContent = dict[k];
+      });
+      $('langText').textContent = state.lang === 'en' ? 'ខ្មែរ' : 'English';
+    }
+
+    $('langBtn').addEventListener('click', () => {
+      state.lang = state.lang === 'en' ? 'km' : 'en';
+      applyLang();
+    });
+
+    document.querySelectorAll('.nav-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-tab');
+        document.querySelectorAll('.nav-tab').forEach((b) => {
+          const on = b.getAttribute('data-tab') === target;
+          b.classList.toggle('tab-on', on);
+          b.classList.toggle('text-slate-600', !on);
+        });
+        ['builder', 'pptx', 'tags'].forEach((v) => $('view-' + v).classList.toggle('hidden', v !== target));
+      });
+    });
+
+    function renderGallery() {
+      const g = $('templateGallery');
+      g.innerHTML = '';
+      TEMPLATES.forEach((t) => {
+        const active = state.templateId === t.id;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `text-left p-2.5 rounded-xl border-2 transition ${active ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 hover:border-blue-300 bg-white'}`;
+        b.innerHTML = `
+          <div class="h-10 rounded-lg mb-2 flex items-center px-2.5 text-white text-[10px] font-bold" style="background:${t.color}">${esc(t.name)}</div>
+          <div class="text-xs font-bold text-slate-800">${esc(t.name)}</div>
+          <div class="text-[10px] text-slate-500">${esc(t.desc)}</div>`;
+        b.addEventListener('click', () => { state.templateId = t.id; renderGallery(); renderPreview(); });
+        g.appendChild(b);
+      });
+    }
+
+    function renderForm() {
+      const wrap = $('cvFormFields');
+      wrap.innerHTML = '';
+      FIELDS.forEach((f) => {
+        const div = document.createElement('div');
+        div.innerHTML = `<label class="block text-[11px] font-semibold text-slate-600 mb-1">${esc(f.label)}</label>`;
+        const el = f.multi ? document.createElement('textarea') : document.createElement('input');
+        if (f.multi) el.rows = 2; else el.type = 'text';
+        el.value = state.data[f.key] || '';
+        el.className = 'w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 bg-slate-50/50 focus:bg-white';
+        el.addEventListener('input', (e) => {
+          state.data[f.key] = e.target.value;
+          renderPreview();
+          renderRules();
+        });
+        div.appendChild(el);
+        wrap.appendChild(div);
+      });
+    }
+
+    function renderPreview() {
+      const d = state.data;
+      const tpl = TEMPLATES.find((t) => t.id === state.templateId) || TEMPLATES[0];
+      const photo = state.photoUrl
+        ? `<img src="${state.photoUrl}" alt="Photo" class="w-24 h-24 rounded-full object-cover border-4 border-white shadow" />`
+        : `<div class="w-24 h-24 rounded-full bg-white/20 border-2 border-white/50 flex items-center justify-center text-2xl font-bold">${esc((d.full_name || 'CV').slice(0,2).toUpperCase())}</div>`;
+
+      const sheet = $('cvPreviewSheet');
+      if (state.templateId === 'ocean' || state.templateId === 'teal') {
+        sheet.innerHTML = `
+          <div class="grid grid-cols-12 min-h-[297mm]">
+            <aside class="col-span-4 p-6 text-white space-y-5" style="background:${tpl.color}">
+              <div class="flex flex-col items-center text-center gap-2">
+                ${photo}
+                <div class="text-lg font-extrabold leading-tight">${esc(d.full_name || 'Full Name')}</div>
+                <div class="text-xs opacity-90">${esc(d.position || 'Target Position')}</div>
+              </div>
+              <div class="space-y-1.5 text-[11px] border-t border-white/25 pt-4">
+                <div class="font-bold uppercase tracking-wider text-[10px] opacity-80">Contact</div>
+                <div>${esc(d.phone)}</div>
+                <div class="break-all">${esc(d.email)}</div>
+                <div>${esc(d.address)}</div>
+                <div>${esc(d.dob)} ${d.gender ? '• ' + esc(d.gender) : ''}</div>
+                <div>${esc(d.nationality)}</div>
+              </div>
+              <div class="space-y-1.5 text-[11px] border-t border-white/25 pt-4">
+                <div class="font-bold uppercase tracking-wider text-[10px] opacity-80">Skills</div>
+                <div>${nl(d.skills)}</div>
+              </div>
+              <div class="space-y-1.5 text-[11px] border-t border-white/25 pt-4">
+                <div class="font-bold uppercase tracking-wider text-[10px] opacity-80">Languages</div>
+                <div>${nl(d.languages)}</div>
+              </div>
+              <div class="space-y-1.5 text-[11px] border-t border-white/25 pt-4">
+                <div class="font-bold uppercase tracking-wider text-[10px] opacity-80">Hobbies</div>
+                <div>${nl(d.hobbies)}</div>
+              </div>
+            </aside>
+            <div class="col-span-8 p-7 space-y-5 text-slate-800">
+              <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b-2 pb-1 mb-2" style="color:${tpl.color};border-color:${tpl.color}">Profile</h3><p class="text-[12px] leading-relaxed">${nl(d.objective)}</p></section>
+              <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b-2 pb-1 mb-2" style="color:${tpl.color};border-color:${tpl.color}">Work Experience</h3><div class="space-y-3 text-[12px] leading-relaxed"><div>${nl(d.experience1)}</div><div>${nl(d.experience2)}</div></div></section>
+              <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b-2 pb-1 mb-2" style="color:${tpl.color};border-color:${tpl.color}">Education</h3><p class="text-[12px] leading-relaxed">${nl(d.education)}</p></section>
+              <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b-2 pb-1 mb-2" style="color:${tpl.color};border-color:${tpl.color}">Volunteer Work</h3><p class="text-[12px] leading-relaxed">${nl(d.volunteer)}</p></section>
+              <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b-2 pb-1 mb-2" style="color:${tpl.color};border-color:${tpl.color}">References</h3><p class="text-[12px] leading-relaxed">${nl(d.references)}</p></section>
+            </div>
+          </div>`;
+      } else {
+        sheet.innerHTML = `
+          <div class="p-8 space-y-5 text-slate-800">
+            <header class="rounded-xl p-6 text-white flex items-center justify-between gap-4" style="background:${tpl.color}">
+              <div>
+                <h1 class="text-2xl font-extrabold">${esc(d.full_name || 'Full Name')}</h1>
+                <div class="text-sm opacity-90 mt-0.5">${esc(d.position || 'Target Position')}</div>
+                <div class="text-[11px] opacity-85 mt-2">${esc(d.phone)} | ${esc(d.email)} | ${esc(d.address)}</div>
+                <div class="text-[11px] opacity-80">${esc(d.dob)} • ${esc(d.gender)} • ${esc(d.nationality)}</div>
+              </div>
+              ${photo}
+            </header>
+            <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b pb-1 mb-2" style="color:${tpl.color}">Profile</h3><p class="text-[12px] leading-relaxed">${nl(d.objective)}</p></section>
+            <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b pb-1 mb-2" style="color:${tpl.color}">Work Experience</h3><div class="space-y-2.5 text-[12px] leading-relaxed"><div>${nl(d.experience1)}</div><div>${nl(d.experience2)}</div></div></section>
+            <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b pb-1 mb-2" style="color:${tpl.color}">Education</h3><p class="text-[12px] leading-relaxed">${nl(d.education)}</p></section>
+            <div class="grid grid-cols-2 gap-4 text-[12px]">
+              <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b pb-1 mb-2" style="color:${tpl.color}">Skills</h3><p>${nl(d.skills)}</p></section>
+              <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b pb-1 mb-2" style="color:${tpl.color}">Languages</h3><p>${nl(d.languages)}</p></section>
+            </div>
+            <div class="grid grid-cols-2 gap-4 text-[12px]">
+              <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b pb-1 mb-2" style="color:${tpl.color}">Volunteer Work</h3><p>${nl(d.volunteer)}</p></section>
+              <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b pb-1 mb-2" style="color:${tpl.color}">Hobbies</h3><p>${nl(d.hobbies)}</p></section>
+            </div>
+            <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b pb-1 mb-2" style="color:${tpl.color}">References</h3><p class="text-[12px] leading-relaxed">${nl(d.references)}</p></section>
+          </div>`;
+      }
+      applyZoom();
+    }
+
+    function applyZoom() {
+      const z = Number($('zoomRange').value);
+      $('zoomLabel').textContent = z + '%';
+      $('cvPreviewSheet').style.transform = `scale(${z / 100})`;
+    }
+    $('zoomRange').addEventListener('input', applyZoom);
+
+    function parseTelegram(raw) {
+      const map = {
+        full_name: ['full name', 'name', 'ឈ្មោះ', 'ឈ្មោះពេញ'],
+        position: ['position', 'apply for', 'job', 'តំណែង'],
+        phone: ['phone', 'tel', 'telegram', 'លេខទូរស័ព្ទ'],
+        email: ['email', 'mail', 'អ៊ីមែល'],
+        address: ['address', 'location', 'អាសយដ្ឋាន'],
+        dob: ['dob', 'date of birth', 'birth', 'ថ្ងៃខែឆ្នាំកំណើត'],
+        gender: ['gender', 'sex', 'ភេទ'],
+        nationality: ['nationality', 'សញ្ជាតិ'],
+        objective: ['objective', 'summary', 'profile', 'គោលបំណង'],
+        experience1: ['experience 1', 'exp1', 'experience', 'បទពិសោធន៍'],
+        experience2: ['experience 2', 'exp2'],
+        education: ['education', 'edu', 'school', 'ការអប់រំ'],
+        skills: ['computer skills', 'skills', 'ជំនាញ'],
+        languages: ['languages', 'language', 'ភាសា'],
+        volunteer: ['volunteer', 'ការងារស្ម័គ្រចិត្ត'],
+        hobbies: ['hobbies', 'hobby', 'ចំណង់ចំណូលចិត្ត'],
+        references: ['reference', 'references', 'អ្នកធានា']
+      };
+      let updated = 0;
+      raw.split(/\r?\n/).forEach((line) => {
+        const m = line.match(/^([^:៖]{1,36})[:៖]\s*(.+)$/);
+        if (!m) return;
+        const lbl = m[1].toLowerCase().trim();
+        const val = m[2].trim();
+        for (const [k, aliases] of Object.entries(map)) {
+          if (aliases.some((a) => lbl.includes(a))) {
+            state.data[k] = val;
+            updated++;
+            break;
+          }
+        }
+      });
+      return updated;
+    }
+
+    $('btnParseToForm').addEventListener('click', () => {
+      const txt = $('tgQuickInput').value.trim();
+      if (!txt) return toast('Paste Telegram text first.', false);
+      const n = parseTelegram(txt);
+      renderForm(); renderPreview(); renderRules();
+      toast(`Filled ${n} field${n === 1 ? '' : 's'}!`);
+    });
+
+    $('btnLoadSample').addEventListener('click', () => {
+      state.data = { ...SAMPLE_DATA };
+      renderForm(); renderPreview(); renderRules();
+      toast('Loaded sample CV.');
+    });
+
+    $('btnPrintPdf').addEventListener('click', () => window.print());
+
+    $('cvPhotoInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = () => { state.photoUrl = r.result; renderPreview(); toast('Photo added!'); };
+      r.readAsDataURL(file);
+    });
+
+    // ================= PPTX Auto-Fill =================
+    $('pptxDrop').addEventListener('click', () => $('pptxFileInput').click());
+    $('pptxDrop').addEventListener('dragover', (e) => { e.preventDefault(); $('pptxDrop').classList.add('border-blue-500', 'bg-blue-50'); });
+    $('pptxDrop').addEventListener('dragleave', () => $('pptxDrop').classList.remove('border-blue-500', 'bg-blue-50'));
+    $('pptxDrop').addEventListener('drop', async (e) => {
+      e.preventDefault();
+      $('pptxDrop').classList.remove('border-blue-500', 'bg-blue-50');
+      const f = e.dataTransfer.files[0];
+      if (f && f.name.toLowerCase().endsWith('.pptx')) await loadPptx(f);
+    });
+    $('pptxFileInput').addEventListener('change', async (e) => {
+      if (e.target.files[0]) await loadPptx(e.target.files[0]);
+      e.target.value = '';
+    });
+
+    async function loadPptx(file) {
+      try {
+        const zip = await JSZip.loadAsync(await file.arrayBuffer());
+        const slides = [];
+        zip.forEach((p) => { if (/^ppt\/slides\/slide\d+\.xml$/i.test(p)) slides.push(p); });
+        slides.sort();
+        state.pptxZip = zip;
+        state.pptxName = file.name;
+        state.slides = slides;
+        const found = new Set();
+        const ns = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+        for (const s of slides) {
+          const xml = new DOMParser().parseFromString(await zip.file(s).async('string'), 'application/xml');
+          Array.from(xml.getElementsByTagNameNS(ns, 'p')).forEach((p) => {
+            const t = Array.from(p.getElementsByTagNameNS(ns, 't')).map((n) => n.textContent || '').join('');
+            const tags = t.match(/\{\{[^{}]+\}\}/g);
+            if (tags) tags.forEach((tg) => found.add(tg));
+          });
+        }
+        state.rules = Array.from(found).map((tg) => {
+          const keyGuess = FIELDS.find((f) => f.tag.toLowerCase() === tg.toLowerCase())?.key || '';
+          return { find: tg, key: keyGuess };
+        });
+        $('pptxMeta').classList.remove('hidden');
+        $('pptxName').textContent = file.name;
+        $('pptxStats').textContent = `${slides.length} slide(s) • ${found.size} {{TAG}} placeholder(s) found`;
+        $('btnDownloadPptx').disabled = false;
+        renderRules();
+        toast(`Loaded ${file.name}`);
+      } catch (_) {
+        toast('Could not read .pptx file.', false);
+      }
+    }
+
+    function renderRules() {
+      const tb = $('pptxRulesBody');
+      if (!state.pptxZip && state.rules.length === 0) return;
+      tb.innerHTML = '';
+      if (state.rules.length === 0) {
+        tb.innerHTML = '<tr><td colspan="4" class="px-4 py-5 text-center text-slate-400">No {{TAGS}} found. Click "+ Add Rule" to replace any existing text.</td></tr>';
+        return;
+      }
+      state.rules.forEach((r, idx) => {
+        const tr = document.createElement('tr');
+        const opts = ['<option value="">-- Select --</option>'].concat(FIELDS.map((f) => `<option value="${f.key}" ${r.key === f.key ? 'selected' : ''}>${esc(f.label)}</option>`)).join('');
+        tr.innerHTML = `
+          <td class="px-3 py-2"><input value="${esc(r.find)}" class="w-full border border-slate-200 rounded-lg px-2 py-1 font-mono text-[11px]" placeholder="{{FULL_NAME}}" /></td>
+          <td class="px-3 py-2"><select class="w-full border border-slate-200 rounded-lg px-2 py-1 text-[11px]">${opts}</select></td>
+          <td class="px-3 py-2 text-[11px] text-emerald-700 truncate max-w-[160px]">${esc(state.data[r.key] || '—')}</td>
+          <td class="px-2 py-2 text-center"><button type="button" class="text-slate-400 hover:text-red-500">✕</button></td>`;
+        tr.querySelector('input').addEventListener('input', (e) => { r.find = e.target.value; });
+        tr.querySelector('select').addEventListener('change', (e) => { r.key = e.target.value; renderRules(); });
+        tr.querySelector('button').addEventListener('click', () => { state.rules.splice(idx, 1); renderRules(); });
+        tb.appendChild(tr);
+      });
+    }
+
+    $('btnAddRule').addEventListener('click', () => {
+      state.rules.push({ find: '', key: 'full_name' });
+      renderRules();
+    });
+
+    $('btnDownloadPptx').addEventListener('click', async () => {
+      if (!state.pptxZip) return;
+      const bytes = await state.pptxZip.generateAsync({ type: 'arraybuffer' });
+      const out = await JSZip.loadAsync(bytes);
+      const ns = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+      for (const s of state.slides) {
+        const doc = new DOMParser().parseFromString(await out.file(s).async('string'), 'application/xml');
+        Array.from(doc.getElementsByTagNameNS(ns, 'p')).forEach((p) => {
+          const runs = Array.from(p.getElementsByTagNameNS(ns, 't'));
+          state.rules.forEach((r) => {
+            if (!r.find || !r.key || !state.data[r.key]) return;
+            const full = runs.map((n) => n.textContent || '').join('');
+            const idx = full.indexOf(r.find);
+            if (idx === -1) return;
+            const end = idx + r.find.length;
+            let pos = 0, placed = false;
+            runs.forEach((n) => {
+              const t = n.textContent || '';
+              const rs = pos, re = pos + t.length; pos = re;
+              if (re <= idx || rs >= end) return;
+              const s0 = Math.max(0, idx - rs), s1 = Math.min(t.length, end - rs);
+              n.textContent = placed ? t.slice(0, s0) + t.slice(s1) : t.slice(0, s0) + state.data[r.key] + t.slice(s1);
+              placed = true;
+            });
+          });
+        });
+        out.file(s, new XMLSerializer().serializeToString(doc));
+      }
+      const blob = await out.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(state.data.full_name || 'CV').replace(/\s+/g, '_')}_${state.pptxName}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      toast('Filled .pptx downloaded!');
+    });
+
+    function renderTags() {
+      const box = $('tagsList');
+      box.innerHTML = '';
+      FIELDS.forEach((f) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'flex items-center justify-between bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded-xl px-3 py-2 text-xs transition';
+        b.innerHTML = `<span class="font-medium text-slate-700">${esc(f.label)}</span><code class="font-mono text-blue-700 bg-white px-1.5 py-0.5 rounded border border-slate-200">${esc(f.tag)}</code>`;
+        b.addEventListener('click', () => {
+          navigator.clipboard?.writeText(f.tag).catch(() => {});
+          toast(`Copied ${f.tag}`);
+        });
+        box.appendChild(b);
+      });
+    }
+
+    renderGallery();
+    renderForm();
+    renderPreview();
+    renderTags();
+    applyLang();
+    if (window.lucide) lucide.createIcons();
+  </script>
+</body>
+</html>
