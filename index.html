@@ -1823,13 +1823,13 @@
       clone.style.top = '0';
       clone.style.transform = 'none';
       clone.style.width = '794px';
-      clone.style.minHeight = '1123px'; clone.style.height = 'auto'; clone.style.maxHeight = 'none'; clone.style.overflow = 'visible';
+      clone.style.minWidth = '794px'; clone.style.maxWidth = '794px'; clone.style.height = 'auto'; clone.style.minHeight = '1123px'; clone.style.maxHeight = 'none'; clone.style.overflow = 'visible'; clone.style.overflow = 'visible';
       clone.style.background = '#ffffff';
       clone.style.zIndex = '-1';
       clone.querySelectorAll('.no-print').forEach((el) => el.remove());
       document.body.appendChild(clone);
       try {
-        await new Promise((r) => setTimeout(r, 80));
+        if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} } await new Promise((r) => setTimeout(r, 80));
         const canvas = await window.html2canvas(clone, {
           scale: 2,
           useCORS: true,
@@ -1933,18 +1933,18 @@
         return txt;
       };
 
-      const imgToDataUrl = (img) => {
+      const imgToDataUrl = (img, boxW, boxH) => {
         if (!img || !img.src) return null;
-        if (img.src.startsWith('data:image/')) return img.src;
+        const nw = img.naturalWidth || img.width || 200; const nh = img.naturalHeight || img.height || 200; const tw = Math.max(1, Math.round((boxW || nw) * 2)); const th = Math.max(1, Math.round((boxH || nh) * 2));
         try {
           const c = document.createElement('canvas');
-          c.width = img.naturalWidth || img.width || 200;
-          c.height = img.naturalHeight || img.height || 200;
+          c.width = tw;
+          c.height = th;
           const ctx = c.getContext('2d');
-          ctx.drawImage(img, 0, 0, c.width, c.height);
+          const imgRatio = nw / nh; const boxRatio = tw / th; let sx = 0, sy = 0, sw = nw, sh = nh; if (imgRatio > boxRatio) { sw = nh * boxRatio; sx = (nw - sw) / 2; } else { sh = nw / boxRatio; sy = (nh - sh) / 2; } ctx.drawImage(img, sx, sy, sw, sh, 0, 0, tw, th);
           return c.toDataURL('image/png');
         } catch (e) {
-          return null;
+          return img.src.startsWith('data:image/') ? img.src : null;
         }
       };
 
@@ -1954,7 +1954,7 @@
       clone.style.left = '-9999px';
       clone.style.top = '0';
       clone.style.transform = 'none';
-      clone.style.width = '794px';
+      clone.style.width = '794px'; clone.style.minWidth = '794px'; clone.style.maxWidth = '794px';
      clone.style.height = 'auto'; clone.style.minHeight = '1123px'; clone.style.maxHeight = 'none'; clone.style.overflow = 'visible';
       clone.style.background = '#ffffff';
       clone.style.zIndex = '-1';
@@ -2053,7 +2053,7 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
           if (isHidden(img)) continue;
           const r = img.getBoundingClientRect();
           if (!inBounds(r)) continue;
-          const data = imgToDataUrl(img);
+          const data = imgToDataUrl(img, r.width, r.height);
           if (!data) continue;
           const cs = window.getComputedStyle(img);
           const radius = parseFloat(cs.borderTopLeftRadius) || 0;
@@ -2062,7 +2062,7 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
           const relTop = r.top - sRect.top; const centerY = relTop + r.height / 2; const p = Math.min(numPages - 1, Math.max(0, Math.floor(centerY / PAGE_H_PX))); const y = Math.max(0, (relTop - p * PAGE_H_PX) * SY); const w = Math.min(SLIDE_W - x, r.width * SX); const h = Math.min(SLIDE_H - y, r.height * SY); slides[p].addImage({ data, x, y, w, h, rounding: isCircle });
         }
 
-        // Pass 3: Editable native text boxes
+        const svgs = Array.from(clone.querySelectorAll('svg')); for (const svg of svgs) { if (isHidden(svg)) continue; const r = svg.getBoundingClientRect(); if (!inBounds(r) || r.width < 4 || r.height < 4) continue; const relTop = r.top - sRect.top; const centerY = relTop + r.height / 2; const p = Math.min(numPages - 1, Math.max(0, Math.floor(centerY / PAGE_H_PX))); const x = Math.max(0, (r.left - sRect.left) * SX); const y = Math.max(0, (relTop - p * PAGE_H_PX) * SY); const w = Math.min(SLIDE_W - x, r.width * SX); const h = Math.min(SLIDE_H - y, r.height * SY); try { const ser = new XMLSerializer().serializeToString(svg); const svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(ser); const sImg = new Image(); await new Promise((res, rej) => { sImg.onload = res; sImg.onerror = rej; sImg.src = svgUrl; }); const sc = document.createElement('canvas'); sc.width = Math.max(16, Math.round(r.width * 3)); sc.height = Math.max(16, Math.round(r.height * 3)); sc.getContext('2d').drawImage(sImg, 0, 0, sc.width, sc.height); slides[p].addImage({ data: sc.toDataURL('image/png'), x, y, w, h }); } catch (e) {} } /* Pass 3: Editable native text boxes */
         const walker = document.createTreeWalker(clone, NodeFilter.SHOW_TEXT);
         let node;
         while ((node = walker.nextNode())) {
@@ -2082,11 +2082,7 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
           const cs = window.getComputedStyle(parent);
           const txt = transformText(raw.trim(), cs.textTransform);
           const fontSizePx = parseFloat(cs.fontSize) || 12;
-          const fontSizePt = fontSizePx <= 12.5
-            ? 12
-            : fontSizePx <= 18
-              ? Math.max(12.5, Math.round(fontSizePx * 10) / 10)
-            : Math.max(18, Math.round(fontSizePx * 0.8 * 10) / 10);
+          const fontSizePt = Math.max(6, Math.round(fontSizePx * 0.75 * 10) / 10);
           const hasKhmer = /[\u1780-\u17FF]/.test(txt);
           const fontFace = hasKhmer ? 'Noto Sans Khmer' : 'Inter';
           const fw = cs.fontWeight;
@@ -2098,8 +2094,8 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
           const x = Math.max(0, (r.left - sRect.left) * SX);
           const relTop = r.top - sRect.top; const centerY = relTop + r.height / 2; const p = Math.min(numPages - 1, Math.max(0, Math.floor(centerY / PAGE_H_PX))); const y = Math.max(0, (relTop - p * PAGE_H_PX) * SY);
           const maxW = Math.max(0.15, SLIDE_W - x - 0.04);
-          const w = Math.min(maxW, Math.max(0.15, r.width * SX + 0.14));
-          const h = Math.min(SLIDE_H - y, Math.max(fontSizePt / 72 * 1.35, r.height * SY + 0.05));
+          const w = Math.min(maxW, Math.max(0.1, r.width * SX + 0.06));
+          const h = Math.min(SLIDE_H - y, Math.max(fontSizePt / 72 * 1.22, r.height * SY + 0.02));
 
           slides[p].addText(txt, {
             x,
