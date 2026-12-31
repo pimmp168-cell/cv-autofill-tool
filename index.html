@@ -1887,35 +1887,254 @@
     $('btnModePdf').addEventListener('click', () => setPreviewMode('pdf'));
     $('btnRefreshPdf').addEventListener('click', refreshPdfPreview);
     $('btnPdfViewerDownload').addEventListener('click', () => $('btnPrintPdf').click());
-    async function exportPreviewAsPptx() {
+     async function exportPreviewAsPptx() {
       if ((state.templateId.startsWith('repo:') || state.templateId.startsWith('local:')) && state.pptxZip) {
         $('btnDownloadPptx').click();
         return;
       }
       const fileName = `${(state.data.full_name || 'CV').trim().replace(/\s+/g, '_')}_${state.templateId}.pptx`;
-      try {
-        toast('Building A4 PowerPoint (.pptx)...');
-        const canvas = await captureSheetCanvas();
-        const dataUrl = canvas.toDataURL('image/png');
+      if (typeof window.PptxGenJS !== 'function') {
+        toast('Could not export .pptx — PptxGenJS failed to load.', false);
+        return;
+      }
+    
+      const parseColor = (str) => {
+        if (!str || str === 'transparent') return null;
+        const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/i);
+        if (!m) {
+          const hm = str.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+          if (!hm) return null;
+          let h = hm[1];
+          if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+          return { hex: h.toUpperCase(), alpha: 1 };
+        }
+        const a = m[4] !== undefined ? parseFloat(m[4]) : 1;
+        if (a <= 0.02) return null;
+        const hex = [m[1], m[2], m[3]]
+          .map((v) => Math.max(0, Math.min(255, parseInt(v, 10))).toString(16).padStart(2, '0'))
+          .join('')
+          .toUpperCase();
+        return { hex, alpha: a };
+      };
 
-        // Primary: PptxGenJS (100% Microsoft PowerPoint / Google Slides / Keynote compatible)
-        if (typeof window.PptxGenJS === 'function') {
-          const pptx = new window.PptxGenJS();
-          pptx.defineLayout({ name: 'A4_PORTRAIT', width: 8.2677, height: 11.6929 });
-          pptx.layout = 'A4_PORTRAIT';
-          pptx.author = 'CV Service';
-          pptx.title = state.data.full_name || 'CV';
-          const slide = pptx.addSlide();
-          slide.addImage({ data: dataUrl, x: 0, y: 0, w: 8.2677, h: 11.6929 });
-          await pptx.writeFile({ fileName });
-          toast('Downloaded A4 .pptx!');
-          return;
+      const extractGradientHex = (bgImg) => {
+        if (!bgImg || bgImg === 'none' || !bgImg.includes('gradient')) return null;
+        const rgb = bgImg.match(/rgba?\(\d+,\s*\d+,\s*\d+(?:,\s*[0-9.]+)?\)/i);
+        if (rgb) return parseColor(rgb[0]);
+        const hx = bgImg.match(/#[0-9a-f]{3,6}/i);
+        return hx ? parseColor(hx[0]) : null;
+      };
+
+      const transformText = (txt, tt) => {
+        if (!tt || tt === 'none') return txt;
+        if (tt === 'uppercase') return txt.toUpperCase();
+        if (tt === 'lowercase') return txt.toLowerCase();
+        if (tt === 'capitalize') return txt.replace(/\b\w/g, (c) => c.toUpperCase());
+        return txt;
+      };
+
+      const imgToDataUrl = (img) => {
+        if (!img || !img.src) return null;
+        if (img.src.startsWith('data:image/')) return img.src;
+        try {
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth || img.width || 200;
+          c.height = img.naturalHeight || img.height || 200;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          return c.toDataURL('image/png');
+        } catch (e) {
+          return null;
+        }
+      };
+
+      const sheet = $('cvPreviewSheet');
+      const clone = sheet.cloneNode(true);
+      clone.style.position = 'fixed';
+      clone.style.left = '-9999px';
+      clone.style.top = '0';
+      clone.style.transform = 'none';
+      clone.style.width = '794px';
+      clone.style.height = '1123px';
+      clone.style.minHeight = '1123px';
+      clone.style.maxHeight = '1123px';
+      clone.style.background = '#ffffff';
+      clone.style.zIndex = '-1';
+      clone.querySelectorAll('.no-print').forEach((el) => el.remove());
+      document.body.appendChild(clone);
+
+      try {
+        toast('Building editable A4 PowerPoint (.pptx)...');
+        if (document.fonts && document.fonts.ready) {
+          try { await document.fonts.ready; } catch (e) {}
+        }
+        await new Promise((r) => setTimeout(r, 60));
+
+        const sRect = clone.getBoundingClientRect();
+        const SLIDE_W = 8.2677;
+        const SLIDE_H = 11.6929;
+        const SX = SLIDE_W / (sRect.width || 794);
+        const SY = SLIDE_H / (sRect.height || 1123);
+
+        const pptx = new window.PptxGenJS();
+        pptx.defineLayout({ name: 'A4_PORTRAIT', width: SLIDE_W, height: SLIDE_H });
+        pptx.layout = 'A4_PORTRAIT';
+        pptx.author = 'CV Service';
+        pptx.title = state.data.full_name || 'CV';
+        const slide = pptx.addSlide();
+        slide.background = { color: 'FFFFFF' };
+
+        const inBounds = (r) =>
+          r.width > 0.5 && r.height > 0.5 &&
+          r.right > sRect.left && r.left < sRect.right &&
+          r.bottom > sRect.top && r.top < sRect.bottom;
+
+        const isHidden = (el) => {
+          let cur = el;
+          while (cur && cur !== clone) {
+            const cs = window.getComputedStyle(cur);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0.01) {
+              return true;
+            }
+            cur = cur.parentElement;
+          }
+          return false;
+        };
+
+        // Pass 1: Shapes (backgrounds, cards, sidebars, borders/dividers)
+        const allEls = Array.from(clone.querySelectorAll('*'));
+        for (const el of allEls) {
+          const tag = el.tagName.toLowerCase();
+          if (tag === 'svg' || el.closest('svg') || tag === 'img' || tag === 'script' || tag === 'style') continue;
+          if (isHidden(el)) continue;
+          const r = el.getBoundingClientRect();
+          if (!inBounds(r)) continue;
+          const cs = window.getComputedStyle(el);
+          const x = Math.max(0, (r.left - sRect.left) * SX);
+          const y = Math.max(0, (r.top - sRect.top) * SY);
+          const w = Math.min(SLIDE_W - x, r.width * SX);
+          const h = Math.min(SLIDE_H - y, r.height * SY);
+          if (w <= 0.005 || h <= 0.005) continue;
+
+          const bg = parseColor(cs.backgroundColor) || extractGradientHex(cs.backgroundImage);
+          const bt = parseFloat(cs.borderTopWidth) || 0;
+          const br = parseFloat(cs.borderRightWidth) || 0;
+          const bb = parseFloat(cs.borderBottomWidth) || 0;
+          const bl = parseFloat(cs.borderLeftWidth) || 0;
+          const btc = bt > 0 ? parseColor(cs.borderTopColor) : null;
+          const brc = br > 0 ? parseColor(cs.borderRightColor) : null;
+          const bbc = bb > 0 ? parseColor(cs.borderBottomColor) : null;
+          const blc = bl > 0 ? parseColor(cs.borderLeftColor) : null;
+          const uniformBorder = btc && brc && bbc && blc && bt === br && br === bb && bb === bl &&
+            btc.hex === brc.hex && brc.hex === bbc.hex && bbc.hex === blc.hex;
+          const radius = parseFloat(cs.borderTopLeftRadius) || 0;
+
+          if (bg || uniformBorder) {
+            const opts = { x, y, w, h };
+            if (bg) {
+              opts.fill = { color: bg.hex };
+              if (bg.alpha < 0.99) opts.fill.transparency = Math.round((1 - bg.alpha) * 100);
+            } else {
+              opts.fill = { type: 'none' };
+            }
+            if (uniformBorder) {
+              opts.line = { color: btc.hex, pt: Math.max(0.5, bt * 0.75) };
+            } else {
+              opts.line = { type: 'none' };
+            }
+            const shapeType = radius >= 4 ? pptx.ShapeType.roundRect : pptx.ShapeType.rect;
+            if (shapeType === pptx.ShapeType.roundRect) {
+              opts.rectRadius = Math.min(0.45, (radius / Math.min(r.width, r.height)) || 0.1);
+            }
+            slide.addShape(shapeType, opts);
+          }
+
+          if (!uniformBorder) {
+            if (btc) slide.addShape(pptx.ShapeType.rect, { x, y, w, h: Math.max(0.01, bt * SY), fill: { color: btc.hex }, line: { type: 'none' } });
+            if (bbc) slide.addShape(pptx.ShapeType.rect, { x, y: Math.max(0, y + h - bb * SY), w, h: Math.max(0.01, bb * SY), fill: { color: bbc.hex }, line: { type: 'none' } });
+            if (blc) slide.addShape(pptx.ShapeType.rect, { x, y, w: Math.max(0.01, bl * SX), h, fill: { color: blc.hex }, line: { type: 'none' } });
+            if (brc) slide.addShape(pptx.ShapeType.rect, { x: Math.max(0, x + w - br * SX), y, w: Math.max(0.01, br * SX), h, fill: { color: brc.hex }, line: { type: 'none' } });
+          }
         }
 
-        throw new Error('PptxGenJS failed to load');
+        // Pass 2: Images (profile photos, etc.)
+        const imgs = Array.from(clone.querySelectorAll('img'));
+        for (const img of imgs) {
+          if (isHidden(img)) continue;
+          const r = img.getBoundingClientRect();
+          if (!inBounds(r)) continue;
+          const data = imgToDataUrl(img);
+          if (!data) continue;
+          const cs = window.getComputedStyle(img);
+          const radius = parseFloat(cs.borderTopLeftRadius) || 0;
+          const isCircle = radius >= Math.min(r.width, r.height) * 0.4;
+          const x = Math.max(0, (r.left - sRect.left) * SX);
+          const y = Math.max(0, (r.top - sRect.top) * SY);
+          const w = Math.min(SLIDE_W - x, r.width * SX);
+          const h = Math.min(SLIDE_H - y, r.height * SY);
+          slide.addImage({ data, x, y, w, h, rounding: isCircle });
+        }
+
+        // Pass 3: Editable native text boxes
+        const walker = document.createTreeWalker(clone, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          const parent = node.parentElement;
+          if (!parent) continue;
+          const pTag = parent.tagName.toLowerCase();
+          if (pTag === 'script' || pTag === 'style' || parent.closest('svg')) continue;
+          if (isHidden(parent)) continue;
+          const raw = (node.nodeValue || '').replace(/\s+/g, ' ');
+          if (!raw.trim()) continue;
+
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const r = range.getBoundingClientRect();
+          if (!inBounds(r)) continue;
+
+          const cs = window.getComputedStyle(parent);
+          const txt = transformText(raw.trim(), cs.textTransform);
+          const fontSizePx = parseFloat(cs.fontSize) || 12;
+          const fontSizePt = Math.max(6, Math.round(fontSizePx * 0.75 * 10) / 10);
+          const hasKhmer = /[\u1780-\u17FF]/.test(txt);
+          const fontFace = hasKhmer ? 'Noto Sans Khmer' : 'Inter';
+          const fw = cs.fontWeight;
+          const bold = fw === 'bold' || fw === 'bolder' || parseInt(fw, 10) >= 600;
+          const italic = cs.fontStyle === 'italic' || cs.fontStyle === 'oblique';
+          const underline = (cs.textDecorationLine || '').includes('underline');
+          const fg = parseColor(cs.color) || { hex: '0F172A', alpha: 1 };
+          const textAlign = cs.textAlign === 'center' ? 'center' : (cs.textAlign === 'right' || cs.textAlign === 'end') ? 'right' : 'left';
+          const x = Math.max(0, (r.left - sRect.left) * SX);
+          const y = Math.max(0, (r.top - sRect.top) * SY);
+          const maxW = Math.max(0.15, SLIDE_W - x - 0.04);
+          const w = Math.min(maxW, Math.max(0.15, r.width * SX + 0.14));
+          const h = Math.min(SLIDE_H - y, Math.max(fontSizePt / 72 * 1.35, r.height * SY + 0.05));
+
+          slide.addText(txt, {
+            x,
+            y,
+            w,
+            h,
+            fontFace,
+            fontSize: fontSizePt,
+            color: fg.hex,
+            bold,
+            italic,
+            underline: underline ? { style: 'sng' } : false,
+            align: textAlign,
+            valign: 'top',
+            margin: 0,
+            wrap: true
+          });
+        }
+
+        await pptx.writeFile({ fileName });
+        toast('Downloaded editable A4 .pptx!');
       } catch (err) {
         console.error(err);
-        toast('Could not export .pptx — please check internet connection and retry.', false);
+        toast('Could not export editable .pptx — please retry.', false);
+      } finally {
+        clone.remove();
       }
     }
 
