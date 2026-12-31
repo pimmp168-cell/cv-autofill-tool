@@ -72,6 +72,9 @@
           </h2>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" id="btnLoadSample" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition" data-t="loadSample">Load Sample CV</button>
+            <button type="button" id="btnQuickDownloadPptx" class="hidden px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="file-down" class="w-3.5 h-3.5"></i><span>Download .pptx</span>
+            </button>
             <button type="button" id="btnPrintPdf" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
               <i data-lucide="printer" class="w-3.5 h-3.5"></i><span data-t="printPdf">Print / Save PDF</span>
             </button>
@@ -301,7 +304,9 @@
       pptxZip: null,
       pptxName: '',
       slides: [],
-      rules: []
+      rules: [],
+      repoTemplates: [],
+      activeRepoThumb: ''
     };
 
     const $ = (id) => document.getElementById(id);
@@ -355,7 +360,45 @@
           <div class="h-10 rounded-lg mb-2 flex items-center px-2.5 text-white text-[10px] font-bold" style="background:${t.color}">${esc(t.name)}</div>
           <div class="text-xs font-bold text-slate-800">${esc(t.name)}</div>
           <div class="text-[10px] text-slate-500">${esc(t.desc)}</div>`;
-        b.addEventListener('click', () => { state.templateId = t.id; renderGallery(); renderPreview(); });
+        b.addEventListener('click', () => {
+          state.templateId = t.id;
+          state.activeRepoThumb = '';
+          $('btnQuickDownloadPptx').classList.add('hidden');
+          renderGallery();
+          renderPreview();
+        });
+        g.appendChild(b);
+      });
+
+      // Also show uploaded GitHub .pptx templates right inside Choose CV Template!
+      state.repoTemplates.forEach((rt) => {
+        const id = 'repo:' + rt.name;
+        const active = state.templateId === id;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `text-left p-2.5 rounded-xl border-2 transition ${active ? 'border-emerald-600 bg-emerald-50/60' : 'border-slate-200 hover:border-emerald-400 bg-white'}`;
+        const label = rt.base.replace(/_/g, ' ');
+        b.innerHTML = `
+          ${rt.thumb
+            ? `<img src="${esc(rt.thumb)}" alt="${esc(label)}" class="w-full h-16 object-cover rounded-lg mb-2 bg-slate-100" />`
+            : `<div class="h-10 rounded-lg mb-2 flex items-center justify-between px-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[10px] font-bold"><span>${esc(label)}</span><span>PPTX</span></div>`}
+          <div class="text-xs font-bold text-slate-800 truncate">${esc(label)}</div>
+          <div class="text-[10px] text-emerald-700 font-semibold">GitHub Template (.pptx)</div>`;
+        b.addEventListener('click', async () => {
+          try {
+            toast(`Loading ${label}...`);
+            const r = await fetch(rt.url);
+            if (!r.ok) throw new Error('Download failed');
+            await loadPptxBuffer(await r.arrayBuffer(), rt.name);
+            state.templateId = id;
+            state.activeRepoThumb = rt.thumb || '';
+            $('btnQuickDownloadPptx').classList.remove('hidden');
+            renderGallery();
+            renderPreview();
+          } catch (_) {
+            toast('Could not load template from GitHub.', false);
+          }
+        });
         g.appendChild(b);
       });
     }
@@ -388,6 +431,10 @@
         : `<div class="w-24 h-24 rounded-full bg-white/20 border-2 border-white/50 flex items-center justify-center text-2xl font-bold">${esc((d.full_name || 'CV').slice(0,2).toUpperCase())}</div>`;
 
       const sheet = $('cvPreviewSheet');
+      if (state.templateId.startsWith('repo:') && state.pptxZip && state.slides.length > 0) {
+        renderPptxLivePreview(sheet);
+        return;
+      }
       if (state.templateId === 'ocean' || state.templateId === 'teal') {
         sheet.innerHTML = `
           <div class="grid grid-cols-12 min-h-[297mm]">
@@ -454,6 +501,80 @@
             <section><h3 class="text-xs font-extrabold uppercase tracking-wider border-b pb-1 mb-2" style="color:${tpl.color}">References</h3><p class="text-[12px] leading-relaxed">${nl(d.references)}</p></section>
           </div>`;
       }
+      applyZoom();
+    }
+
+    async function renderPptxLivePreview(sheet) {
+      const zip = state.pptxZip;
+      const slidePath = state.slides[0];
+      const nsA = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+      const nsP = 'http://schemas.openxmlformats.org/presentationml/2006/main';
+      let slideW = 7560000, slideH = 10692000;
+      try {
+        const presXml = new DOMParser().parseFromString(await zip.file('ppt/presentation.xml').async('string'), 'application/xml');
+        const sz = presXml.getElementsByTagNameNS(nsP, 'sldSz')[0];
+        if (sz) {
+          slideW = parseInt(sz.getAttribute('cx'), 10) || slideW;
+          slideH = parseInt(sz.getAttribute('cy'), 10) || slideH;
+        }
+      } catch (_) {}
+
+      const xml = new DOMParser().parseFromString(await zip.file(slidePath).async('string'), 'application/xml');
+      const shapes = Array.from(xml.getElementsByTagNameNS(nsP, 'sp'));
+      const bgStyle = state.activeRepoThumb
+        ? `background-image:url('${esc(state.activeRepoThumb)}');background-size:cover;background-position:center;`
+        : 'background:#ffffff;';
+
+      const applyRules = (text) => {
+        let out = text;
+        state.rules.forEach((r) => {
+          if (r.find && r.key && state.data[r.key] !== undefined && state.data[r.key] !== '') {
+            out = out.split(r.find).join(state.data[r.key]);
+          }
+        });
+        return out;
+      };
+
+      let layers = '';
+      shapes.forEach((sp) => {
+        const xfrm = sp.getElementsByTagNameNS(nsA, 'xfrm')[0];
+        if (!xfrm) return;
+        const off = xfrm.getElementsByTagNameNS(nsA, 'off')[0];
+        const ext = xfrm.getElementsByTagNameNS(nsA, 'ext')[0];
+        if (!off || !ext) return;
+        const x = (parseInt(off.getAttribute('x'), 10) / slideW) * 100;
+        const y = (parseInt(off.getAttribute('y'), 10) / slideH) * 100;
+        const w = (parseInt(ext.getAttribute('cx'), 10) / slideW) * 100;
+        const h = (parseInt(ext.getAttribute('cy'), 10) / slideH) * 100;
+
+        // Solid background fill if no preview image overlay
+        let fillCss = '';
+        if (!state.activeRepoThumb) {
+          const spPr = sp.getElementsByTagNameNS(nsP, 'spPr')[0];
+          const solid = spPr && spPr.getElementsByTagNameNS(nsA, 'srgbClr')[0];
+          if (solid) fillCss = `background:#${solid.getAttribute('val')};`;
+        }
+
+        const paras = Array.from(sp.getElementsByTagNameNS(nsA, 'p'));
+        const content = paras.map((p) => {
+          const runs = Array.from(p.getElementsByTagNameNS(nsA, 't'));
+          const rawText = runs.map((n) => n.textContent || '').join('');
+          if (!rawText.trim()) return '';
+          const rPr = p.getElementsByTagNameNS(nsA, 'rPr')[0];
+          const szAttr = rPr && rPr.getAttribute('sz');
+          const px = szAttr ? Math.max(8, Math.round(parseInt(szAttr, 10) / 100 * 1.15)) : 12;
+          const bold = rPr && rPr.getAttribute('b') === '1' ? 'font-weight:700;' : '';
+          const clrEl = rPr && rPr.getElementsByTagNameNS(nsA, 'srgbClr')[0];
+          const clr = clrEl ? `color:#${clrEl.getAttribute('val')};` : 'color:#0f172a;';
+          return `<div style="font-size:${px}px;line-height:1.35;${bold}${clr}">${nl(applyRules(rawText))}</div>`;
+        }).join('');
+
+        if (content || fillCss) {
+          layers += `<div style="position:absolute;left:${x}%;top:${y}%;width:${w}%;height:${h}%;${fillCss}overflow:hidden;box-sizing:border-box;">${content}</div>`;
+        }
+      });
+
+      sheet.innerHTML = `<div style="position:relative;width:210mm;height:297mm;${bgStyle}">${layers}</div>`;
       applyZoom();
     }
 
@@ -673,6 +794,7 @@
     });
 
     $('btnPrintPdf').addEventListener('click', () => window.print());
+    $('btnQuickDownloadPptx').addEventListener('click', () => $('btnDownloadPptx').click());
 
     $('cvPhotoInput').addEventListener('change', (e) => {
       const file = e.target.files[0];
@@ -837,6 +959,12 @@
         items.filter((f) => f.type === 'file' && /\.(png|jpe?g|webp)$/i.test(f.name)).forEach((f) => {
           imgMap[f.name.replace(/\.[^.]+$/, '').toLowerCase()] = f.download_url;
         });
+
+        state.repoTemplates = pptxFiles.map((f) => {
+          const base = f.name.replace(/\.pptx$/i, '');
+          return { name: f.name, base, url: f.download_url, thumb: imgMap[base.toLowerCase()] || '' };
+        });
+        renderGallery();
 
         if (pptxFiles.length === 0) {
           grid.innerHTML = '<div class="col-span-full text-slate-400 py-2">No .pptx files found inside <code class="bg-slate-100 px-1 rounded">templates/</code> yet.</div>';
