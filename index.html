@@ -351,39 +351,44 @@
     function renderGallery() {
       const g = $('templateGallery');
       g.innerHTML = '';
-      TEMPLATES.forEach((t) => {
-        const active = state.templateId === t.id;
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = `text-left p-2.5 rounded-xl border-2 transition ${active ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 hover:border-blue-300 bg-white'}`;
-        b.innerHTML = `
-          <div class="h-10 rounded-lg mb-2 flex items-center px-2.5 text-white text-[10px] font-bold" style="background:${t.color}">${esc(t.name)}</div>
-          <div class="text-xs font-bold text-slate-800">${esc(t.name)}</div>
-          <div class="text-[10px] text-slate-500">${esc(t.desc)}</div>`;
-        b.addEventListener('click', () => {
-          state.templateId = t.id;
-          state.activeRepoThumb = '';
-          $('btnQuickDownloadPptx').classList.add('hidden');
-          renderGallery();
-          renderPreview();
-        });
-        g.appendChild(b);
-      });
 
-      // Also show uploaded GitHub .pptx templates right inside Choose CV Template!
+      if (state.repoTemplates.length === 0) {
+        g.innerHTML = `
+          <div class="col-span-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 border border-dashed border-slate-300 rounded-xl p-4 text-xs text-slate-600">
+            <div>
+              <div class="font-bold text-slate-800 mb-0.5">No custom templates uploaded yet</div>
+              <div>Upload your <strong>.pptx</strong> templates (and optional same-name <strong>.png/.jpg</strong> thumbnails) into the <code class="bg-white px-1 rounded border">templates/</code> folder on GitHub to show them here automatically.</div>
+            </div>
+            <button type="button" id="btnGalleryUploadLocal" class="shrink-0 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold transition">Upload Local .pptx</button>
+          </div>`;
+        const btn = $('btnGalleryUploadLocal');
+        if (btn) {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.nav-tab').forEach((b) => {
+              const on = b.getAttribute('data-tab') === 'pptx';
+              b.classList.toggle('tab-on', on);
+              b.classList.toggle('text-slate-600', !on);
+            });
+            ['builder', 'pptx', 'tags'].forEach((v) => $('view-' + v).classList.toggle('hidden', v !== 'pptx'));
+            $('pptxFileInput').click();
+          });
+        }
+        return;
+      }
+
       state.repoTemplates.forEach((rt) => {
         const id = 'repo:' + rt.name;
         const active = state.templateId === id;
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = `text-left p-2.5 rounded-xl border-2 transition ${active ? 'border-emerald-600 bg-emerald-50/60' : 'border-slate-200 hover:border-emerald-400 bg-white'}`;
+        b.className = `text-left p-2.5 rounded-xl border-2 transition ${active ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 hover:border-blue-400 bg-white'}`;
         const label = rt.base.replace(/_/g, ' ');
         b.innerHTML = `
           ${rt.thumb
-            ? `<img src="${esc(rt.thumb)}" alt="${esc(label)}" class="w-full h-16 object-cover rounded-lg mb-2 bg-slate-100" />`
-            : `<div class="h-10 rounded-lg mb-2 flex items-center justify-between px-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[10px] font-bold"><span>${esc(label)}</span><span>PPTX</span></div>`}
+            ? `<img src="${esc(rt.thumb)}" alt="${esc(label)}" class="w-full h-24 object-cover rounded-lg mb-2 bg-slate-100" />`
+            : `<div class="h-14 rounded-lg mb-2 flex items-center justify-between px-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-[11px] font-bold"><span class="truncate">${esc(label)}</span><span class="shrink-0 text-[10px] opacity-85">PPTX</span></div>`}
           <div class="text-xs font-bold text-slate-800 truncate">${esc(label)}</div>
-          <div class="text-[10px] text-emerald-700 font-semibold">GitHub Template (.pptx)</div>`;
+          <div class="text-[10px] text-slate-500">Click to preview &amp; auto-fill</div>`;
         b.addEventListener('click', async () => {
           try {
             toast(`Loading ${label}...`);
@@ -965,6 +970,21 @@
           return { name: f.name, base, url: f.download_url, thumb: imgMap[base.toLowerCase()] || '' };
         });
         renderGallery();
+
+        if (state.repoTemplates.length > 0 && !state.templateId.startsWith('repo:')) {
+          const first = state.repoTemplates[0];
+          try {
+            const rr = await fetch(first.url);
+            if (rr.ok) {
+              await loadPptxBuffer(await rr.arrayBuffer(), first.name);
+              state.templateId = 'repo:' + first.name;
+              state.activeRepoThumb = first.thumb || '';
+              $('btnQuickDownloadPptx').classList.remove('hidden');
+              renderGallery();
+              renderPreview();
+            }
+          } catch (_) {}
+        }
 
         if (pptxFiles.length === 0) {
           grid.innerHTML = '<div class="col-span-full text-slate-400 py-2">No .pptx files found inside <code class="bg-slate-100 px-1 rounded">templates/</code> yet.</div>';
