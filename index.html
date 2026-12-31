@@ -17,7 +17,7 @@
     body { font-family: 'Inter', 'Noto Sans Khmer', sans-serif; background: #f1f5f9; color: #0f172a; }
     .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 2px 10px -4px rgba(15,23,42,.08); }
     .tab-on { background: #1d4ed8; color: #fff; }
-    .a4-sheet { width: 210mm; min-width: 210mm; height: auto; min-height: 297mm; max-height: none; box-sizing: border-box; flex-shrink: 0; background: #fff; box-shadow: 0 12px 30px -10px rgba(15,23,42,.25); transform-origin: top left; overflow: visible; }
+    .a4-sheet { font-size: 12px; line-height: 1.45; width: 210mm; min-width: 210mm; height: auto; min-height: 297mm; max-height: none; box-sizing: border-box; flex-shrink: 0; background: #fff; box-shadow: 0 12px 30px -10px rgba(15,23,42,.25); transform-origin: top left; overflow: visible; }
     @media print {
       body * { visibility: hidden !important; }
       #cvPreviewSheet, #cvPreviewSheet * { visibility: visible !important; }
@@ -2073,7 +2073,11 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
           const cs = window.getComputedStyle(parent);
           const txt = transformText(raw.trim(), cs.textTransform);
           const fontSizePx = parseFloat(cs.fontSize) || 12;
-          const fontSizePt = Math.max(6, Math.round(fontSizePx * 0.75 * 10) / 10);
+          const fontSizePt = fontSizePx <= 12.5
+            ? 12
+            : fontSizePx <= 18
+              ? Math.max(12.5, Math.round(fontSizePx * 10) / 10)
+            : Math.max(18, Math.round(fontSizePx * 0.8 * 10) / 10);
           const hasKhmer = /[\u1780-\u17FF]/.test(txt);
           const fontFace = hasKhmer ? 'Noto Sans Khmer' : 'Inter';
           const fw = cs.fontWeight;
