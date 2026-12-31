@@ -570,7 +570,7 @@
 
       const sheet = $('cvPreviewSheet');
       if ((state.templateId.startsWith('repo:') || state.templateId.startsWith('local:')) && state.pptxZip && state.slides.length > 0) {
-        renderPptxLivePreview(sheet);
+        renderPptxLivePreview(sheet); applyZoom();
         return;
       }
       if (state.templateId === 'code1') {
@@ -1651,7 +1651,7 @@
       const slideWidthPt = slideW / 12700;
       const ptToPx = 794 / slideWidthPt;
 
-      const buildNodeHtml = (node, imgMap, parentOffset = null) => {
+      const buildNodeHtml = (node, imgMap, parentOffset = null) => { const t = parentOffset || { ox: 0, oy: 0, sx: 1, sy: 1 };
         const tag = node.localName;
         if (tag === 'pic') {
           const xfrm = node.getElementsByTagNameNS(nsA, 'xfrm')[0];
@@ -1665,10 +1665,10 @@
           const oy = parseInt(off.getAttribute('y'), 10);
           const cx = parseInt(ext.getAttribute('cx'), 10);
           const cy = parseInt(ext.getAttribute('cy'), 10);
-          const x = (ox / slideW) * 100;
-          const y = (oy / slideH) * 100;
-          const w = (cx / slideW) * 100;
-          const h = (cy / slideH) * 100;
+          const x = ((t.ox + ox * t.sx) / slideW) * 100;
+          const y = ((t.oy + oy * t.sy) / slideH) * 100;
+          const w = ((cx * t.sx) / slideW) * 100;
+          const h = ((cy * t.sy) / slideH) * 100;
           const geom = node.getElementsByTagNameNS(nsA, 'prstGeom')[0];
           const prst = geom ? geom.getAttribute('prst') : '';
           const radius = prst === 'ellipse' ? 'border-radius:9999px;' : prst === 'roundRect' ? 'border-radius:10px;' : '';
@@ -1682,10 +1682,10 @@
           const off = xfrm.getElementsByTagNameNS(nsA, 'off')[0];
           const ext = xfrm.getElementsByTagNameNS(nsA, 'ext')[0];
           if (!off || !ext) return '';
-          const x = (parseInt(off.getAttribute('x'), 10) / slideW) * 100;
-          const y = (parseInt(off.getAttribute('y'), 10) / slideH) * 100;
-          const w = (parseInt(ext.getAttribute('cx'), 10) / slideW) * 100;
-          const h = (parseInt(ext.getAttribute('cy'), 10) / slideH) * 100;
+          const x = ((t.ox + parseInt(off.getAttribute('x'), 10) * t.sx) / slideW) * 100;
+          const y = ((t.oy + parseInt(off.getAttribute('y'), 10) * t.sy) / slideH) * 100;
+          const w = ((parseInt(ext.getAttribute('cx'), 10) * t.sx) / slideW) * 100;
+          const h = ((parseInt(ext.getAttribute('cy'), 10) * t.sy) / slideH) * 100;
 
           const geom = spPr && spPr.getElementsByTagNameNS(nsA, 'prstGeom')[0];
           const prst = geom ? geom.getAttribute('prst') : '';
@@ -1720,7 +1720,7 @@
               const rPr = p.getElementsByTagNameNS(nsA, 'rPr')[0];
               const szAttr = rPr && rPr.getAttribute('sz');
               const pt = szAttr ? parseInt(szAttr, 10) / 100 : 11;
-              const px = Math.max(7, Math.round(pt * ptToPx * 0.94));
+              const px = Math.max(6, Math.round(pt * ptToPx * 10) / 10);
               const bold = rPr && rPr.getAttribute('b') === '1' ? 'font-weight:700;' : '';
               const italic = rPr && rPr.getAttribute('i') === '1' ? 'font-style:italic;' : '';
               const clr = resolveColor(rPr && Array.from(rPr.children).find((c) => c.localName === 'solidFill')) || '#0f172a';
@@ -1733,7 +1733,7 @@
         }
 
         if (tag === 'grpSp') {
-          return Array.from(node.children).map((ch) => buildNodeHtml(ch, imgMap, parentOffset)).join('');
+          let nextT = t; const grpSpPr = node.getElementsByTagNameNS(nsP, 'grpSpPr')[0]; const xfrm = grpSpPr && grpSpPr.getElementsByTagNameNS(nsA, 'xfrm')[0]; if (xfrm) { const off = xfrm.getElementsByTagNameNS(nsA, 'off')[0]; const ext = xfrm.getElementsByTagNameNS(nsA, 'ext')[0]; const chOff = xfrm.getElementsByTagNameNS(nsA, 'chOff')[0]; const chExt = xfrm.getElementsByTagNameNS(nsA, 'chExt')[0]; const offX = off ? (parseInt(off.getAttribute('x'), 10) || 0) : 0; const offY = off ? (parseInt(off.getAttribute('y'), 10) || 0) : 0; const extX = ext ? (parseInt(ext.getAttribute('cx'), 10) || 0) : 0; const extY = ext ? (parseInt(ext.getAttribute('cy'), 10) || 0) : 0; const chOffX = chOff ? (parseInt(chOff.getAttribute('x'), 10) || 0) : 0; const chOffY = chOff ? (parseInt(chOff.getAttribute('y'), 10) || 0) : 0; const chExtX = chExt ? (parseInt(chExt.getAttribute('cx'), 10) || 0) : 0; const chExtY = chExt ? (parseInt(chExt.getAttribute('cy'), 10) || 0) : 0; const gsx = chExtX ? (extX / chExtX) : 1; const gsy = chExtY ? (extY / chExtY) : 1; nextT = { ox: t.ox + (offX - chOffX * gsx) * t.sx, oy: t.oy + (offY - chOffY * gsy) * t.sy, sx: t.sx * gsx, sy: t.sy * gsy }; } return Array.from(node.children).map((ch) => buildNodeHtml(ch, imgMap, nextT)).join('');
         }
         return '';
       };
@@ -1804,7 +1804,7 @@
       sheet.querySelectorAll('[data-sidx]').forEach((b) => {
         b.addEventListener('click', () => {
           state.activeSlideIdx = parseInt(b.getAttribute('data-sidx'), 10) || 0;
-          renderPptxLivePreview(sheet);
+          renderPptxLivePreview(sheet); applyZoom();
         });
       });
 
@@ -2126,7 +2126,7 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
     }
 
     $('btnPreviewDlPdf').addEventListener('click', () => $('btnPrintPdf').click());
-    $('btnPreviewDlPptx').addEventListener('click', exportPreviewAsPptx);
+    $('btnPreviewDlPptx').addEventListener('click', () => { if ((state.templateId.startsWith('repo:') || state.templateId.startsWith('local:')) && state.pptxZip) { $('btnDownloadPptx').click(); return; } exportPreviewAsPptx(); });
     $('btnPdfViewerPptx').addEventListener('click', exportPreviewAsPptx);
 
 
@@ -2141,7 +2141,7 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
       sheet.style.transform = `scale(${s})`;
       if (frame) {
         frame.style.width = Math.round(A4_PX_W * s) + 'px';
-        frame.style.height = Math.round(A4_PX_H * s) + 'px';
+        frame.style.height = Math.round(Math.max(A4_PX_H, sheet.scrollHeight || A4_PX_H) * s) + 'px';
       }
     }
     function fitA4Zoom() {
@@ -2501,9 +2501,9 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
           const runs = Array.from(p.getElementsByTagNameNS(ns, 't'));
           state.rules.forEach((r) => {
             if (!r.find || !r.key || !state.data[r.key]) return;
-            const full = runs.map((n) => n.textContent || '').join('');
-            const idx = full.indexOf(r.find);
-            if (idx === -1) return;
+            const val = String(state.data[r.key]); let searchFrom = 0; while (true) { const full = runs.map((n) => n.textContent || '').join('');
+            const idx = full.indexOf(r.find, searchFrom);
+            if (idx === -1) break;
             const end = idx + r.find.length;
             let pos = 0, placed = false;
             runs.forEach((n) => {
@@ -2511,9 +2511,9 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
               const rs = pos, re = pos + t.length; pos = re;
               if (re <= idx || rs >= end) return;
               const s0 = Math.max(0, idx - rs), s1 = Math.min(t.length, end - rs);
-              n.textContent = placed ? t.slice(0, s0) + t.slice(s1) : t.slice(0, s0) + state.data[r.key] + t.slice(s1);
+              n.textContent = placed ? t.slice(0, s0) + t.slice(s1) : t.slice(0, s0) + val + t.slice(s1);
               placed = true;
-            });
+            }); searchFrom = idx + val.length; }
           });
         });
         out.file(s, new XMLSerializer().serializeToString(doc));
