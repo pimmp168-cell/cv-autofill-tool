@@ -85,14 +85,24 @@
         <!-- Left: Telegram Paste + 9-Section Form -->
         <div class="xl:col-span-5 space-y-4">
           <div class="card p-4 space-y-2.5">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <label class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                 <i data-lucide="clipboard-paste" class="w-3.5 h-3.5 text-blue-600"></i>
                 <span data-t="quickPaste">Quick Auto-Fill from Telegram</span>
               </label>
-              <button type="button" id="btnParseToForm" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold" data-t="applyText">Fill Form</button>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="btnClearForm" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold">Clear</button>
+                <button type="button" id="btnParseToForm" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold" data-t="applyText">Fill Form</button>
+              </div>
             </div>
-            <textarea id="tgQuickInput" rows="4" class="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs font-mono outline-none focus:border-blue-500" placeholder="Paste Telegram client message here (English or Khmer)..."></textarea>
+            <textarea id="tgQuickInput" rows="5" class="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs font-mono outline-none focus:border-blue-500" placeholder="Paste Telegram client message here (English or Khmer)..."></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <label class="flex items-center gap-1.5 text-slate-600 cursor-pointer select-none">
+                <input type="checkbox" id="chkReplaceAll" checked class="accent-blue-600 rounded" />
+                <span>Clear old sample data first</span>
+              </label>
+              <span id="parseStatus" class="text-slate-400 font-medium"></span>
+            </div>
           </div>
 
           <div class="card p-4 space-y-4">
@@ -227,8 +237,10 @@
       { key: 'email', label: 'Email', tag: '{{EMAIL}}', section: 'Personal' },
       { key: 'address', label: 'Address', tag: '{{ADDRESS}}', section: 'Personal' },
       { key: 'dob', label: 'Date of Birth', tag: '{{DOB}}', section: 'Personal' },
+      { key: 'pob', label: 'Place of Birth', tag: '{{POB}}', section: 'Personal' },
       { key: 'gender', label: 'Gender', tag: '{{GENDER}}', section: 'Personal' },
       { key: 'nationality', label: 'Nationality', tag: '{{NATIONALITY}}', section: 'Personal' },
+      { key: 'marital_status', label: 'Marital Status', tag: '{{MARITAL_STATUS}}', section: 'Personal' },
       { key: 'objective', label: 'Profile / Objective', tag: '{{OBJECTIVE}}', multi: true, section: 'Profile' },
       { key: 'experience1', label: 'Work Experience 1', tag: '{{EXPERIENCE_1}}', multi: true, section: 'Experience' },
       { key: 'experience2', label: 'Work Experience 2', tag: '{{EXPERIENCE_2}}', multi: true, section: 'Experience' },
@@ -247,8 +259,10 @@
       email: 'sokha.dara@gmail.com',
       address: 'Toul Kork, Phnom Penh',
       dob: '15 May 2001',
+      pob: 'Kandal Province',
       gender: 'Male',
       nationality: 'Cambodian',
+      marital_status: 'Single',
       objective: 'Detail-oriented Business Management graduate eager to contribute sales growth, customer service excellence, and strong bilingual communication skills.',
       experience1: 'Sales Representative — Angkor Mart Co., Ltd. (2024 – Present)\nManaged 40+ retail accounts, prepared weekly Excel sales reports, and exceeded monthly targets by 15%.',
       experience2: 'Customer Service Intern — Mekong Retail Group (2023 – 2024)\nHandled client inquiries on Telegram, assisted walk-in customers, and tracked store inventory.',
@@ -368,8 +382,10 @@
                 <div>${esc(d.phone)}</div>
                 <div class="break-all">${esc(d.email)}</div>
                 <div>${esc(d.address)}</div>
-                <div>${esc(d.dob)} ${d.gender ? '• ' + esc(d.gender) : ''}</div>
-                <div>${esc(d.nationality)}</div>
+                ${d.dob ? `<div>DOB: ${esc(d.dob)}</div>` : ''}
+                ${d.pob ? `<div>POB: ${esc(d.pob)}</div>` : ''}
+                ${(d.gender || d.marital_status) ? `<div>${[d.gender, d.marital_status].filter(Boolean).map(esc).join(' • ')}</div>` : ''}
+                ${d.nationality ? `<div>${esc(d.nationality)}</div>` : ''}
               </div>
               <div class="space-y-1.5 text-[11px] border-t border-white/25 pt-4">
                 <div class="font-bold uppercase tracking-wider text-[10px] opacity-80">Skills</div>
@@ -400,7 +416,7 @@
                 <h1 class="text-2xl font-extrabold">${esc(d.full_name || 'Full Name')}</h1>
                 <div class="text-sm opacity-90 mt-0.5">${esc(d.position || 'Target Position')}</div>
                 <div class="text-[11px] opacity-85 mt-2">${esc(d.phone)} | ${esc(d.email)} | ${esc(d.address)}</div>
-                <div class="text-[11px] opacity-80">${esc(d.dob)} • ${esc(d.gender)} • ${esc(d.nationality)}</div>
+                <div class="text-[11px] opacity-80">${[d.dob, d.pob, d.gender, d.marital_status, d.nationality].filter(Boolean).map(esc).join(' • ')}</div>
               </div>
               ${photo}
             </header>
@@ -428,49 +444,206 @@
     }
     $('zoomRange').addEventListener('input', applyZoom);
 
-    function parseTelegram(raw) {
-      const map = {
-        full_name: ['full name', 'name', 'ឈ្មោះ', 'ឈ្មោះពេញ'],
-        position: ['position', 'apply for', 'job', 'តំណែង'],
-        phone: ['phone', 'tel', 'telegram', 'លេខទូរស័ព្ទ'],
-        email: ['email', 'mail', 'អ៊ីមែល'],
-        address: ['address', 'location', 'អាសយដ្ឋាន'],
-        dob: ['dob', 'date of birth', 'birth', 'ថ្ងៃខែឆ្នាំកំណើត'],
-        gender: ['gender', 'sex', 'ភេទ'],
-        nationality: ['nationality', 'សញ្ជាតិ'],
-        objective: ['objective', 'summary', 'profile', 'គោលបំណង'],
-        experience1: ['experience 1', 'exp1', 'experience', 'បទពិសោធន៍'],
-        experience2: ['experience 2', 'exp2'],
-        education: ['education', 'edu', 'school', 'ការអប់រំ'],
-        skills: ['computer skills', 'skills', 'ជំនាញ'],
-        languages: ['languages', 'language', 'ភាសា'],
-        volunteer: ['volunteer', 'ការងារស្ម័គ្រចិត្ត'],
-        hobbies: ['hobbies', 'hobby', 'ចំណង់ចំណូលចិត្ត'],
-        references: ['reference', 'references', 'អ្នកធានា']
-      };
-      let updated = 0;
-      raw.split(/\r?\n/).forEach((line) => {
-        const m = line.match(/^([^:៖]{1,36})[:៖]\s*(.+)$/);
-        if (!m) return;
-        const lbl = m[1].toLowerCase().trim();
-        const val = m[2].trim();
-        for (const [k, aliases] of Object.entries(map)) {
-          if (aliases.some((a) => lbl.includes(a))) {
-            state.data[k] = val;
-            updated++;
-            break;
+    function cleanLabel(s) {
+      return String(s || '')
+        .toLowerCase()
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+        .replace(/^\s*(?:\d+[\.\)]|[-•*▪️🔹✅📌])+\s*/, '')
+        .replace(/[*_]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function appendField(target, key, val) {
+      const v = String(val || '').trim();
+      if (!v) return false;
+      if (target[key]) {
+        if (!target[key].includes(v)) target[key] += '\n' + v;
+      } else {
+        target[key] = v;
+      }
+      return true;
+    }
+
+    function parseTelegram(raw, replaceAll = true) {
+      const next = replaceAll ? {} : { ...state.data };
+      const FIELD_ALIASES = [
+        ['full_name', ['full name', 'fullname', 'candidate name', 'client name', 'name', 'គោត្តនាម និងនាម', 'ឈ្មោះពេញ', 'ឈ្មោះ']],
+        ['position', ['apply for work', 'apply for', 'target position', 'job title', 'position', 'role', 'applying for', 'ដាក់ពាក្យតំណែង', 'មុខតំណែង', 'តំណែង']],
+        ['phone', ['phone / telegram', 'phone/telegram', 'phone number', 'mobile', 'telephone', 'phone', 'tel', 'telegram', 'contact', 'លេខទូរស័ព្ទ', 'ទូរស័ព្ទ', 'តេឡេក្រាម']],
+        ['email', ['email address', 'e-mail', 'email', 'mail', 'អ៊ីមែល']],
+        ['address', ['current address', 'address', 'location', 'city', 'អាសយដ្ឋាន', 'ទីលំនៅ']],
+        ['dob', ['date of birth', 'birth date', 'birthdate', 'birthday', 'dob', 'ថ្ងៃខែឆ្នាំកំណើត']],
+        ['pob', ['place of birth', 'birthplace', 'birth place', 'pob', 'ទីកន្លែងកំណើត']],
+        ['gender', ['gender', 'sex', 'ភេទ']],
+        ['nationality', ['nationality', 'citizen', 'សញ្ជាតិ']],
+        ['marital_status', ['marital status', 'marital', 'status', 'ស្ថានភាពគ្រួសារ']],
+        ['objective', ['career objective', 'objective', 'professional summary', 'summary', 'about me', 'profile', 'គោលបំណង']],
+        ['experience2', ['work experience 2', 'experience 2', 'job 2', 'exp 2', 'exp2', 'បទពិសោធន៍ 2', 'បទពិសោធន៍ទី២']],
+        ['experience1', ['work experience 1', 'experience 1', 'job 1', 'exp 1', 'exp1', 'work experience', 'experience', 'បទពិសោធន៍ 1', 'បទពិសោធន៍']],
+        ['education', ['education', 'academic', 'qualification', 'degree', 'major', 'university', 'school', 'ការអប់រំ', 'កម្រិតវប្បធម៌']],
+        ['skills', ['computer skills', 'technical skills', 'hard skills', 'skills', 'computer', 'skill', 'ជំនាញកុំព្យូទ័រ', 'ជំនាញ']],
+        ['languages', ['languages', 'language', 'lang', 'ភាសា']],
+        ['volunteer', ['volunteer work', 'volunteering', 'volunteer', 'ការងារស្ម័គ្រចិត្ត']],
+        ['hobbies', ['hobbies', 'hobby', 'interests', 'ចំណង់ចំណូលចិត្ត']],
+        ['references', ['references', 'reference 1', 'reference 2', 'reference', 'ref 1', 'ref 2', 'ref1', 'ref2', 'អ្នកធានា']]
+      ];
+
+      function matchKey(lbl) {
+        const c = cleanLabel(lbl);
+        if (!c) return null;
+        for (const [k, aliases] of FIELD_ALIASES) {
+          if (aliases.some((a) => c === a)) return k;
+        }
+        for (const [k, aliases] of FIELD_ALIASES) {
+          if (aliases.some((a) => a.length >= 4 && c.includes(a))) return k;
+        }
+        return null;
+      }
+
+      let activeSection = null;
+      let expSlot = 1;
+      let unmatched = 0;
+      const lines = raw.split(/\r?\n/);
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        // Skip order metadata banners
+        if (/^(?:new cv order|template|language order)\b/i.test(cleanLabel(line)) && !/^(?:languages?|ភាសា)\s*[:៖]/i.test(line)) {
+          continue;
+        }
+
+        // Check section-only header (e.g. "3. WORK EXPERIENCE", "Experience 2:")
+        const hdrOnly = line.match(/^([^:៖]{2,45})[:៖]?$/);
+        if (hdrOnly) {
+          const c = cleanLabel(hdrOnly[1]);
+          if (/^(?:personal info|personal information|apply for work|ព័ត៌មានផ្ទាល់ខ្លួន)/.test(c)) { activeSection = null; continue; }
+          if (/^(?:work experience|experience|job)\s*2/.test(c) || /បទពិសោធន៍.*2/.test(c)) { activeSection = 'experience2'; expSlot = 2; continue; }
+          if (/^(?:work experience|experience|job)\s*1/.test(c) || /បទពិសោធន៍.*1/.test(c)) { activeSection = 'experience1'; expSlot = 1; continue; }
+          if (/^(?:work experience|experience|បទពិសោធន៍)/.test(c)) { activeSection = 'experience1'; expSlot = 1; continue; }
+          const secKey = matchKey(c);
+          if (secKey && ['objective','experience1','experience2','education','skills','languages','volunteer','hobbies','references'].includes(secKey)) {
+            activeSection = secKey;
+            continue;
           }
         }
-      });
-      return updated;
+
+        // Parse "Label: Value" (also supports Khmer colon ៖)
+        const kv = line.match(/^([^:៖]{1,42})[:៖]\s*(.+)$/);
+        if (kv) {
+          const rawLbl = kv[1].trim();
+          const cLbl = cleanLabel(rawLbl);
+          const val = kv[2].trim();
+
+          // Numbered sub-items inside Experience
+          if (activeSection === 'experience1' || activeSection === 'experience2') {
+            if (/^(?:role|position|job title|company|org|employer|period|date|year|duration|details?|duties?|responsib|តំណែង|ក្រុមហ៊ុន|ឆ្នាំ)/.test(cLbl)) {
+              const targetKey = expSlot === 2 ? 'experience2' : 'experience1';
+              appendField(next, targetKey, `${rawLbl.replace(/^[-•*\s]+/, '')}: ${val}`);
+              continue;
+            }
+          }
+
+          // Numbered sub-items inside Education
+          if (activeSection === 'education') {
+            if (/^(?:degree|major|school|university|institute|college|period|date|year|graduation|ជំនាញ|សាលា|ឆ្នាំ)/.test(cLbl)) {
+              appendField(next, 'education', `${rawLbl.replace(/^[-•*\s]+/, '')}: ${val}`);
+              continue;
+            }
+          }
+
+          // Reference 1 / Reference 2 inline
+          if (/^(?:ref(?:erence)?\s*[12]?|អ្នកធានា)/i.test(cLbl)) {
+            appendField(next, 'references', val);
+            activeSection = 'references';
+            continue;
+          }
+
+          // Experience 1 / 2 inline
+          if (/^(?:work\s*)?(?:exp(?:erience)?|job)\s*2\b/i.test(cLbl)) {
+            appendField(next, 'experience2', val);
+            activeSection = 'experience2'; expSlot = 2;
+            continue;
+          }
+          if (/^(?:work\s*)?(?:exp(?:erience)?|job)\s*1\b/i.test(cLbl)) {
+            appendField(next, 'experience1', val);
+            activeSection = 'experience1'; expSlot = 1;
+            continue;
+          }
+
+          const k = matchKey(rawLbl);
+          if (k) {
+            appendField(next, k, val);
+            if (['objective','experience1','experience2','education','skills','languages','volunteer','hobbies','references'].includes(k)) {
+              activeSection = k;
+            } else {
+              activeSection = null;
+            }
+            continue;
+          }
+
+          // Unknown "Label: Value" line — keep inside active section instead of dropping!
+          if (activeSection) {
+            appendField(next, activeSection, line);
+            continue;
+          }
+          unmatched++;
+        } else {
+          // Plain or bulleted continuation line — append to active section!
+          if (activeSection) {
+            appendField(next, activeSection, line);
+          } else {
+            unmatched++;
+          }
+        }
+      }
+
+      if (replaceAll) {
+        state.data = {};
+        FIELDS.forEach((f) => { state.data[f.key] = next[f.key] || ''; });
+      } else {
+        Object.assign(state.data, next);
+      }
+
+      const filledCount = FIELDS.filter((f) => String(state.data[f.key] || '').trim() !== '').length;
+      return { filledCount, unmatched };
     }
+
+    function runQuickParse() {
+      const txt = $('tgQuickInput').value.trim();
+      if (!txt) {
+        $('parseStatus').textContent = '';
+        return;
+      }
+      const replaceAll = $('chkReplaceAll') ? $('chkReplaceAll').checked : true;
+      const { filledCount, unmatched } = parseTelegram(txt, replaceAll);
+      renderForm(); renderPreview(); renderRules();
+      const note = unmatched > 0 ? ` • ${unmatched} unmatched line(s)` : '';
+      $('parseStatus').textContent = `Filled ${filledCount} / ${FIELDS.length} fields${note}`;
+      return filledCount;
+    }
+
+    let tgTimer = null;
+    $('tgQuickInput').addEventListener('input', () => {
+      clearTimeout(tgTimer);
+      tgTimer = setTimeout(runQuickParse, 300);
+    });
 
     $('btnParseToForm').addEventListener('click', () => {
       const txt = $('tgQuickInput').value.trim();
       if (!txt) return toast('Paste Telegram text first.', false);
-      const n = parseTelegram(txt);
+      const count = runQuickParse();
+      toast(`Auto-filled ${count} field${count === 1 ? '' : 's'}!`);
+    });
+
+    $('btnClearForm').addEventListener('click', () => {
+      $('tgQuickInput').value = '';
+      $('parseStatus').textContent = '';
+      state.data = {};
+      FIELDS.forEach((f) => { state.data[f.key] = ''; });
       renderForm(); renderPreview(); renderRules();
-      toast(`Filled ${n} field${n === 1 ? '' : 's'}!`);
+      toast('Cleared all fields.');
     });
 
     $('btnLoadSample').addEventListener('click', () => {
