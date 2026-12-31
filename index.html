@@ -138,6 +138,25 @@
 
     <!-- ================= VIEW 2: PPTX AUTO-FILL ================= -->
     <section id="view-pptx" class="hidden space-y-5">
+      <!-- GitHub Repository Templates Library -->
+      <div class="card p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-1.5">
+              <i data-lucide="folder-open" class="w-4 h-4 text-blue-600"></i>
+              <span>Website CV Templates (.pptx)</span>
+            </h2>
+            <p class="text-[11px] text-slate-500">Templates uploaded inside the <code class="bg-slate-100 px-1 rounded">templates/</code> folder on GitHub appear here automatically for all visitors.</p>
+          </div>
+          <button type="button" id="btnRefreshRepoTemplates" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>Refresh</span>
+          </button>
+        </div>
+        <div id="repoTemplatesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div class="col-span-full text-slate-400 py-3">Checking GitHub <code class="bg-slate-100 px-1 rounded">templates/</code> folder...</div>
+        </div>
+      </div>
+
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div class="lg:col-span-5 card p-5 space-y-4">
           <h2 class="text-sm sm:text-base font-bold text-slate-900" data-t="pptxUploadTitle">1. Upload PowerPoint Template (.pptx)</h2>
@@ -309,6 +328,7 @@
     $('langBtn').addEventListener('click', () => {
       state.lang = state.lang === 'en' ? 'km' : 'en';
       applyLang();
+    loadRepoTemplates();
     });
 
     document.querySelectorAll('.nav-tab').forEach((btn) => {
@@ -678,13 +698,17 @@
     });
 
     async function loadPptx(file) {
+      return loadPptxBuffer(await file.arrayBuffer(), file.name);
+    }
+
+    async function loadPptxBuffer(buffer, name) {
       try {
-        const zip = await JSZip.loadAsync(await file.arrayBuffer());
+        const zip = await JSZip.loadAsync(buffer);
         const slides = [];
         zip.forEach((p) => { if (/^ppt\/slides\/slide\d+\.xml$/i.test(p)) slides.push(p); });
         slides.sort();
         state.pptxZip = zip;
-        state.pptxName = file.name;
+        state.pptxName = name;
         state.slides = slides;
         const found = new Set();
         const ns = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -701,11 +725,11 @@
           return { find: tg, key: keyGuess };
         });
         $('pptxMeta').classList.remove('hidden');
-        $('pptxName').textContent = file.name;
+        $('pptxName').textContent = name;
         $('pptxStats').textContent = `${slides.length} slide(s) • ${found.size} {{TAG}} placeholder(s) found`;
         $('btnDownloadPptx').disabled = false;
         renderRules();
-        toast(`Loaded ${file.name}`);
+        toast(`Loaded ${name}`);
       } catch (_) {
         toast('Could not read .pptx file.', false);
       }
@@ -792,6 +816,68 @@
         box.appendChild(b);
       });
     }
+
+    const GH_REPO = 'pimmp168-cell/cv-autofill-tool';
+
+    async function loadRepoTemplates() {
+      const grid = $('repoTemplatesGrid');
+      if (!grid) return;
+      grid.innerHTML = '<div class="col-span-full text-slate-400 py-2">Loading templates from GitHub...</div>';
+      try {
+        const res = await fetch(`https://api.github.com/repos/${GH_REPO}/contents/templates`);
+        if (!res.ok) {
+          grid.innerHTML = `<div class="col-span-full bg-slate-50 border border-dashed border-slate-300 rounded-xl p-4 text-slate-500">
+            No <code class="bg-white px-1 rounded border">templates/</code> folder found yet on GitHub. Upload your <strong>.pptx</strong> files into <code class="bg-white px-1 rounded border">templates/</code> in your repository and click <strong>Refresh</strong>.
+          </div>`;
+          return;
+        }
+        const items = await res.json();
+        const pptxFiles = items.filter((f) => f.type === 'file' && /\.pptx$/i.test(f.name));
+        const imgMap = {};
+        items.filter((f) => f.type === 'file' && /\.(png|jpe?g|webp)$/i.test(f.name)).forEach((f) => {
+          imgMap[f.name.replace(/\.[^.]+$/, '').toLowerCase()] = f.download_url;
+        });
+
+        if (pptxFiles.length === 0) {
+          grid.innerHTML = '<div class="col-span-full text-slate-400 py-2">No .pptx files found inside <code class="bg-slate-100 px-1 rounded">templates/</code> yet.</div>';
+          return;
+        }
+
+        grid.innerHTML = '';
+        pptxFiles.forEach((f) => {
+          const base = f.name.replace(/\.pptx$/i, '');
+          const thumb = imgMap[base.toLowerCase()];
+          const card = document.createElement('div');
+          card.className = 'border border-slate-200 rounded-xl p-3 bg-white flex flex-col gap-2 hover:border-blue-400 transition';
+          card.innerHTML = `
+            ${thumb
+              ? `<img src="${esc(thumb)}" alt="${esc(base)}" class="w-full h-36 object-cover rounded-lg bg-slate-100" />`
+              : `<div class="w-full h-24 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xs px-2 text-center">${esc(base.replace(/_/g, ' '))}</div>`}
+            <div class="font-bold text-slate-800 truncate">${esc(base.replace(/_/g, ' '))}</div>
+            <button type="button" class="mt-auto w-full py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition">Use Template</button>`;
+          card.querySelector('button').addEventListener('click', async (ev) => {
+            const btn = ev.currentTarget;
+            btn.disabled = true;
+            btn.textContent = 'Loading...';
+            try {
+              const r = await fetch(f.download_url);
+              if (!r.ok) throw new Error('Download failed');
+              await loadPptxBuffer(await r.arrayBuffer(), f.name);
+            } catch (_) {
+              toast('Could not download template.', false);
+            } finally {
+              btn.disabled = false;
+              btn.textContent = 'Use Template';
+            }
+          });
+          grid.appendChild(card);
+        });
+      } catch (_) {
+        grid.innerHTML = '<div class="col-span-full text-amber-600 py-2">Could not reach GitHub API right now. You can still upload any .pptx file below.</div>';
+      }
+    }
+
+    $('btnRefreshRepoTemplates').addEventListener('click', loadRepoTemplates);
 
     renderGallery();
     renderForm();
