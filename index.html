@@ -306,7 +306,8 @@
       slides: [],
       rules: [],
       repoTemplates: [],
-      activeRepoThumb: ''
+      activeRepoThumb: '',
+      localTemplates: []
     };
 
     const $ = (id) => document.getElementById(id);
@@ -352,7 +353,7 @@
       const g = $('templateGallery');
       g.innerHTML = '';
 
-      if (state.repoTemplates.length === 0) {
+      if (state.repoTemplates.length === 0 && state.localTemplates.length === 0) {
         g.innerHTML = `
           <div class="col-span-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 border border-dashed border-slate-300 rounded-xl p-4 text-xs text-slate-600">
             <div>
@@ -375,6 +376,28 @@
         }
         return;
       }
+
+      state.localTemplates.forEach((lt) => {
+        const id = 'local:' + lt.name;
+        const active = state.templateId === id;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `text-left p-2.5 rounded-xl border-2 transition ${active ? 'border-blue-600 bg-blue-50/60' : 'border-slate-200 hover:border-blue-400 bg-white'}`;
+        const label = lt.base.replace(/_/g, ' ');
+        b.innerHTML = `
+          <div class="h-14 rounded-lg mb-2 flex items-center justify-between px-3 bg-gradient-to-r from-indigo-600 to-blue-600 text-white text-[11px] font-bold"><span class="truncate">${esc(label)}</span><span class="shrink-0 text-[10px] opacity-85">PPTX</span></div>
+          <div class="text-xs font-bold text-slate-800 truncate">${esc(label)}</div>
+          <div class="text-[10px] text-blue-600 font-semibold">Uploaded Template (Live Preview)</div>`;
+        b.addEventListener('click', async () => {
+          await loadPptxBuffer(lt.buffer, lt.name);
+          state.templateId = id;
+          state.activeRepoThumb = '';
+          $('btnQuickDownloadPptx').classList.remove('hidden');
+          renderGallery();
+          renderPreview();
+        });
+        g.appendChild(b);
+      });
 
       state.repoTemplates.forEach((rt) => {
         const id = 'repo:' + rt.name;
@@ -436,7 +459,7 @@
         : `<div class="w-24 h-24 rounded-full bg-white/20 border-2 border-white/50 flex items-center justify-center text-2xl font-bold">${esc((d.full_name || 'CV').slice(0,2).toUpperCase())}</div>`;
 
       const sheet = $('cvPreviewSheet');
-      if (state.templateId.startsWith('repo:') && state.pptxZip && state.slides.length > 0) {
+      if ((state.templateId.startsWith('repo:') || state.templateId.startsWith('local:')) && state.pptxZip && state.slides.length > 0) {
         renderPptxLivePreview(sheet);
         return;
       }
@@ -825,7 +848,27 @@
     });
 
     async function loadPptx(file) {
-      return loadPptxBuffer(await file.arrayBuffer(), file.name);
+      const buf = await file.arrayBuffer();
+      await loadPptxBuffer(buf, file.name);
+      const base = file.name.replace(/\.pptx$/i, '');
+      const existing = state.localTemplates.find((t) => t.name === file.name);
+      if (existing) {
+        existing.buffer = buf;
+      } else {
+        state.localTemplates.push({ name: file.name, base, buffer: buf });
+      }
+      state.templateId = 'local:' + file.name;
+      state.activeRepoThumb = '';
+      $('btnQuickDownloadPptx').classList.remove('hidden');
+      renderGallery();
+      renderPreview();
+      // Jump straight to CV Builder so user immediately sees Live A4 Preview
+      document.querySelectorAll('.nav-tab').forEach((b) => {
+        const on = b.getAttribute('data-tab') === 'builder';
+        b.classList.toggle('tab-on', on);
+        b.classList.toggle('text-slate-600', !on);
+      });
+      ['builder', 'pptx', 'tags'].forEach((v) => $('view-' + v).classList.toggle('hidden', v !== 'builder'));
     }
 
     async function loadPptxBuffer(buffer, name) {
