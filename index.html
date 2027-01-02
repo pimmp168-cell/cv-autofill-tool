@@ -2022,9 +2022,9 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
             } else {
               opts.line = { type: 'none' };
             }
-            const shapeType = radius >= 4 ? pptx.ShapeType.roundRect : pptx.ShapeType.rect;
+            const minDim = Math.min(r.width, r.height); const isFullRound = radius >= minDim * 0.45; const isSquareish = Math.abs(r.width - r.height) <= Math.max(4, minDim * 0.12); const shapeType = (isFullRound && isSquareish) ? pptx.ShapeType.ellipse : (radius >= 4 ? pptx.ShapeType.roundRect : pptx.ShapeType.rect);
             if (shapeType === pptx.ShapeType.roundRect) {
-              opts.rectRadius = Math.min(0.45, (radius / Math.min(r.width, r.height)) || 0.1);
+              opts.rectRadius = Math.min(0.5, (radius / minDim) || 0.1);
             }
             sl.addShape(shapeType, opts);
           }
@@ -2077,12 +2077,12 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
           const italic = cs.fontStyle === 'italic' || cs.fontStyle === 'oblique';
           const underline = (cs.textDecorationLine || '').includes('underline');
           const fg = parseColor(cs.color) || { hex: '0F172A', alpha: 1 };
-          const textAlign = cs.textAlign === 'center' ? 'center' : (cs.textAlign === 'right' || cs.textAlign === 'end') ? 'right' : 'left';
-          const x = Math.max(0, (r.left - sRect.left) * SX);
-          const relTop = r.top - sRect.top; const centerY = relTop + r.height / 2; const p = Math.min(numPages - 1, Math.max(0, Math.floor(centerY / PAGE_H_PX))); const y = Math.max(0, (relTop - p * PAGE_H_PX) * SY);
+          const isFlex = cs.display === 'flex' || cs.display === 'inline-flex'; const textAlign = (cs.textAlign === 'center' || (isFlex && cs.justifyContent === 'center')) ? 'center' : (cs.textAlign === 'right' || cs.textAlign === 'end' || (isFlex && cs.justifyContent === 'flex-end')) ? 'right' : 'left'; const textValign = (isFlex && cs.alignItems === 'center') ? 'middle' : (isFlex && cs.alignItems === 'flex-end') ? 'bottom' : 'top';
+          const useParentBox = isFlex && cs.justifyContent === 'center' && cs.alignItems === 'center' && parent.children.length === 0; const bRect = useParentBox ? parent.getBoundingClientRect() : r; const x = Math.max(0, (bRect.left - sRect.left) * SX);
+          const relTop = bRect.top - sRect.top; const centerY = relTop + bRect.height / 2; const p = Math.min(numPages - 1, Math.max(0, Math.floor(centerY / PAGE_H_PX))); const y = Math.max(0, (relTop - p * PAGE_H_PX) * SY);
           const maxW = Math.max(0.15, SLIDE_W - x - 0.04);
-          const w = Math.min(maxW, Math.max(0.1, r.width * SX + 0.06));
-          const h = Math.min(SLIDE_H - y, Math.max(fontSizePt / 72 * 1.22, r.height * SY + 0.02));
+          const w = useParentBox ? Math.min(SLIDE_W - x, bRect.width * SX) : Math.min(maxW, Math.max(0.1, bRect.width * SX + 0.06));
+          const h = useParentBox ? Math.min(SLIDE_H - y, bRect.height * SY) : Math.min(SLIDE_H - y, Math.max(fontSizePt / 72 * 1.22, bRect.height * SY + 0.02));
 
           slides[p].addText(txt, {
             x,
@@ -2096,7 +2096,7 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
             italic,
             underline: underline ? { style: 'sng' } : false,
             align: textAlign,
-            valign: 'top',
+            valign: textValign,
             margin: 0,
             wrap: true
           });
