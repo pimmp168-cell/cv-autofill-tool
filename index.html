@@ -2316,7 +2316,7 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
       e.preventDefault();
       $('pptxDrop').classList.remove('border-blue-500', 'bg-blue-50');
       const f = e.dataTransfer.files[0];
-      if (f && f.name.toLowerCase().endsWith('.pptx')) await loadPptx(f);
+      if (f && f.name.toLowerCase().endsWith('.pptx')) await loadPptx(f); else if (f) toast('Please drop a .pptx PowerPoint file.', false);
     });
     $('pptxFileInput').addEventListener('change', async (e) => {
       if (e.target.files[0]) await loadPptx(e.target.files[0]);
@@ -2325,7 +2325,7 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
 
     async function loadPptx(file) {
       const buf = await file.arrayBuffer();
-      await loadPptxBuffer(buf, file.name);
+      const ok = await loadPptxBuffer(buf, file.name); if (!ok) return;
       const base = file.name.replace(/\.pptx$/i, '');
       const existing = state.localTemplates.find((t) => t.name === file.name);
       if (existing) {
@@ -2352,32 +2352,31 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
         const zip = await JSZip.loadAsync(buffer);
         const slides = [];
         zip.forEach((p) => { if (/^ppt\/slides\/slide\d+\.xml$/i.test(p)) slides.push(p); });
-        slides.sort();
+        slides.sort((a, b) => Number((a.match(/slide(\d+)\.xml/i) || [0,0])[1]) - Number((b.match(/slide(\d+)\.xml/i) || [0,0])[1]));
         state.pptxZip = zip;
         state.pptxName = name;
         state.slides = slides;
-        const found = new Set();
+        const found = new Set(); const allParagraphs = new Set();
         const ns = 'http://schemas.openxmlformats.org/drawingml/2006/main';
         for (const s of slides) {
           const xml = new DOMParser().parseFromString(await zip.file(s).async('string'), 'application/xml');
           Array.from(xml.getElementsByTagNameNS(ns, 'p')).forEach((p) => {
             const t = Array.from(p.getElementsByTagNameNS(ns, 't')).map((n) => n.textContent || '').join('');
             const tags = t.match(/\{\{[^{}]+\}\}/g);
-            if (tags) tags.forEach((tg) => found.add(tg));
+            if (t && t.trim()) allParagraphs.add(t.trim()); if (tags) tags.forEach((tg) => found.add(tg));
           });
         }
-        state.rules = Array.from(found).map((tg) => {
+        if (found.size > 0) { state.rules = Array.from(found).map((tg) => {
           const keyGuess = FIELDS.find((f) => f.tag.toLowerCase() === tg.toLowerCase())?.key || '';
           return { find: tg, key: keyGuess };
-        });
+        }); $('pptxStats').textContent = `${slides.length} slide(s) • ${found.size} {{TAG}} placeholder(s) found`; } else { state.rules = []; let hasEmail = false, hasAddress = false, hasPhone = false; for (const pText of allParagraphs) { if (!hasEmail) { const m = pText.match(/[\w.+-]+@[\w-]+\.[\w.-]+/); if (m) { state.rules.push({ find: m[0], key: 'email' }); hasEmail = true; } } if (!hasAddress) { const low = pText.toLowerCase(); if ((low.includes('123 anywhere') || low.includes('any city')) && pText.length < 70) { state.rules.push({ find: pText.trim(), key: 'address' }); hasAddress = true; } } if (!hasPhone) { const m = pText.match(/\+?\d[\d\s()-]{6,}\d/); if (m && pText.length < 35 && !/^\d{4}\s*[-–]\s*\d{4}$/.test(m[0].trim())) { state.rules.push({ find: m[0], key: 'phone' }); hasPhone = true; } } } $('pptxStats').textContent = `${slides.length} slide(s) • ${state.rules.length} auto-detected field(s) ready`; }
         $('pptxMeta').classList.remove('hidden');
         $('pptxName').textContent = name;
-        $('pptxStats').textContent = `${slides.length} slide(s) • ${found.size} {{TAG}} placeholder(s) found`;
         $('btnDownloadPptx').disabled = false;
         renderRules();
-        toast(`Loaded ${name}`);
+        toast(`Loaded ${name}`); return true;
       } catch (_) {
-        toast('Could not read .pptx file.', false);
+        toast('Could not read .pptx file.', false); return false;
       }
     }
 
@@ -2397,16 +2396,16 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
           <td class="px-3 py-2"><select class="w-full border border-slate-200 rounded-lg px-2 py-1 text-[11px]">${opts}</select></td>
           <td class="px-3 py-2 text-[11px] text-emerald-700 truncate max-w-[160px]">${esc(state.data[r.key] || '—')}</td>
           <td class="px-2 py-2 text-center"><button type="button" class="text-slate-400 hover:text-red-500">✕</button></td>`;
-        tr.querySelector('input').addEventListener('input', (e) => { r.find = e.target.value; });
-        tr.querySelector('select').addEventListener('change', (e) => { r.key = e.target.value; renderRules(); });
-        tr.querySelector('button').addEventListener('click', () => { state.rules.splice(idx, 1); renderRules(); });
+        tr.querySelector('input').addEventListener('input', (e) => { r.find = e.target.value; renderPreview(); });
+        tr.querySelector('select').addEventListener('change', (e) => { r.key = e.target.value; renderRules(); renderPreview(); });
+        tr.querySelector('button').addEventListener('click', () => { state.rules.splice(idx, 1); renderRules(); renderPreview(); });
         tb.appendChild(tr);
       });
     }
 
     $('btnAddRule').addEventListener('click', () => {
       state.rules.push({ find: '', key: 'full_name' });
-      renderRules();
+      renderRules(); renderPreview();
     });
 
     $('btnDownloadPptx').addEventListener('click', async () => {
@@ -2529,7 +2528,7 @@ for (let p = Math.max(0, Math.floor(relTop / PAGE_H_PX)); p <= Math.min(numPages
             try {
               const r = await fetch(f.download_url);
               if (!r.ok) throw new Error('Download failed');
-              await loadPptxBuffer(await r.arrayBuffer(), f.name);
+              const ok = await loadPptxBuffer(await r.arrayBuffer(), f.name); if (ok) { state.templateId = 'repo:' + f.name; $('btnQuickDownloadPptx').classList.remove('hidden'); renderGallery(); renderPreview(); }
             } catch (_) {
               toast('Could not download template.', false);
             } finally {
