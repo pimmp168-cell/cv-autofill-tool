@@ -135,9 +135,9 @@
               </span>
               <div class="flex items-center bg-slate-100 p-0.5 rounded-lg text-[11px] font-semibold">
                 <button type="button" id="btnModeLive" class="px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-sm transition">Live</button>
-                <button type="button" id="btnModePdf" class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-900 transition">PDF</button>
+                <button type="button" id="btnModePdf" class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-900 transition">PDF</button> <button type="button" id="btnModePptx" class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-900 transition">PPTX</button>
               </div>
-              <button type="button" id="btnRefreshPdf" class="hidden px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold transition">↻ Refresh PDF</button>
+              <button type="button" id="btnRefreshPdf" class="hidden px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold transition">↻ Refresh PDF</button> <button type="button" id="btnRefreshPptx" class="hidden px-2 py-1 rounded-md bg-orange-50 hover:bg-orange-100 text-orange-700 text-[11px] font-semibold transition">↻ Refresh PPTX</button>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
               <button type="button" id="btnPreviewDlPdf" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center gap-1 transition">
@@ -171,7 +171,7 @@
             </div>
             <div id="pdfStatusMsg" class="text-xs text-slate-200 font-medium py-8">Rendering PDF page preview...</div>
             <img id="pdfPreviewImg" alt="Rendered PDF A4 Preview" class="hidden bg-white rounded shadow-2xl border border-slate-500" style="width:100%;max-width:560px;aspect-ratio:210/297;object-fit:contain;object-position:top center;" />
-          </div>
+          </div> <div id="pptxViewport" class="hidden w-full bg-slate-700 rounded-xl p-4 flex flex-col items-center gap-3 min-h-[600px]"><div class="w-full flex items-center justify-between text-xs text-slate-200 bg-slate-800/90 px-3 py-2 rounded-lg"><span id="pptxSlideCounter" class="font-semibold flex items-center gap-1.5">PPTX Presentation • A4</span><div class="flex items-center gap-1.5"><button type="button" id="btnPptxViewerDownload" class="px-2.5 py-1 rounded-md bg-orange-600 hover:bg-orange-500 text-white font-semibold transition">Download .pptx</button></div></div><div id="pptxSlidesContainer" class="w-full flex flex-col items-center gap-4 overflow-auto max-h-[760px] p-2"></div></div>
         </div>
       </div>
     </section>
@@ -1868,25 +1868,12 @@
       }
     }
 
-    function setPreviewMode(mode) {
-      state.previewMode = mode;
-      const isPdf = mode === 'pdf';
-      $('btnModeLive').className = isPdf
-        ? 'px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-900 transition'
-        : 'px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-sm transition';
-      $('btnModePdf').className = isPdf
-        ? 'px-2.5 py-1 rounded-md bg-blue-600 text-white shadow-sm transition'
-        : 'px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-900 transition';
-      $('btnRefreshPdf').classList.toggle('hidden', !isPdf);
-      $('previewViewport').classList.toggle('hidden', isPdf);
-      $('pdfViewport').classList.toggle('hidden', !isPdf);
-      if (isPdf) refreshPdfPreview();
-    }
+    function setPreviewMode(mode) { state.previewMode = mode; const isPdf = mode === 'pdf'; const isPptx = mode === 'pptx'; const isLive = !isPdf && !isPptx; $('btnModeLive').className = isLive ? 'px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-sm transition' : 'px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-900 transition'; $('btnModePdf').className = isPdf ? 'px-2.5 py-1 rounded-md bg-blue-600 text-white shadow-sm transition' : 'px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-900 transition'; if ($('btnModePptx')) $('btnModePptx').className = isPptx ? 'px-2.5 py-1 rounded-md bg-orange-600 text-white shadow-sm transition' : 'px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-900 transition'; $('btnRefreshPdf').classList.toggle('hidden', !isPdf); if ($('btnRefreshPptx')) $('btnRefreshPptx').classList.toggle('hidden', !isPptx); $('previewViewport').classList.toggle('hidden', !isLive); $('pdfViewport').classList.toggle('hidden', !isPdf); if ($('pptxViewport')) $('pptxViewport').classList.toggle('hidden', !isPptx); if (isPdf) refreshPdfPreview(); if (isPptx) renderPptxSlidesPreview(); } async function renderPptxSlidesPreview() { const container = $('pptxSlidesContainer'); const counter = $('pptxSlideCounter'); if (!container) return; container.innerHTML = '<div class="text-xs text-slate-200 font-medium py-8">Rendering PPTX slides...</div>'; const vp = $('previewViewport'); const wasHidden = vp && vp.classList.contains('hidden'); if (wasHidden) vp.classList.remove('hidden'); try { const canvas = await captureSheetCanvas(); if (wasHidden) vp.classList.add('hidden'); const pagePxH = Math.round(canvas.width * (297 / 210)); const totalPages = Math.max(1, Math.ceil((canvas.height - 4) / pagePxH)); if (counter) counter.textContent = 'PPTX Slides • A4 (' + totalPages + (totalPages === 1 ? ' Slide)' : ' Slides)'); container.innerHTML = ''; for (let p = 0; p < totalPages; p++) { const sy = p * pagePxH; const sh = Math.min(pagePxH, canvas.height - sy); if (sh <= 0) break; const pageCanvas = document.createElement('canvas'); pageCanvas.width = canvas.width; pageCanvas.height = pagePxH; const pctx = pageCanvas.getContext('2d'); pctx.fillStyle = '#ffffff'; pctx.fillRect(0, 0, canvas.width, pagePxH); pctx.drawImage(canvas, 0, sy, canvas.width, sh, 0, 0, canvas.width, sh); const wrap = document.createElement('div'); wrap.className = 'flex flex-col items-center gap-1.5 w-full'; const label = document.createElement('div'); label.className = 'text-[11px] font-semibold text-slate-200'; label.textContent = 'Slide ' + (p + 1) + ' of ' + totalPages; const img = document.createElement('img'); img.src = pageCanvas.toDataURL('image/jpeg', 0.92); img.alt = 'Slide ' + (p + 1) + ' of ' + totalPages; img.style.cssText = 'max-width: 100%; width: 520px; background: #fff; box-shadow: 0 10px 25px rgba(0,0,0,0.35); border-radius: 4px;'; wrap.appendChild(label); wrap.appendChild(img); container.appendChild(wrap); } } catch (err) { if (wasHidden) vp.classList.add('hidden'); console.error(err); container.innerHTML = '<div class="text-xs text-slate-200 font-medium py-8">Could not render PPTX slide preview here. Click "Download .pptx" to save directly.</div>'; } }
 
     $('btnModeLive').addEventListener('click', () => setPreviewMode('live'));
     $('btnModePdf').addEventListener('click', () => setPreviewMode('pdf'));
     $('btnRefreshPdf').addEventListener('click', refreshPdfPreview);
-    $('btnPdfViewerDownload').addEventListener('click', () => $('btnPrintPdf').click());
+    $('btnPdfViewerDownload').addEventListener('click', () => $('btnPrintPdf').click()); $('btnModePptx').addEventListener('click', () => setPreviewMode('pptx')); $('btnRefreshPptx').addEventListener('click', renderPptxSlidesPreview); $('btnPptxViewerDownload').addEventListener('click', () => $('btnPreviewDlPptx').click());
      async function exportPreviewAsPptx() {
       if ((state.templateId.startsWith('repo:') || state.templateId.startsWith('local:')) && state.pptxZip) {
         $('btnDownloadPptx').click();
